@@ -42,6 +42,36 @@ spec:
             description: "{{ $value | humanizePercentage }} of the {{ $labels.controller }} controller's reconciles in {{ $labels.namespace }} on {{ $labels.cluster }} have failed for 15 minutes. The failing records' conditions say why."
             runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragereconcileerrorshigh
 
+        # The critical form of ObjectStorageReconcileErrorsHigh: a controller
+        # failing nearly every reconcile can do its job for no one, while the
+        # manager stays up and ObjectStorageManagerDown stays quiet. With little
+        # traffic, one stuck record also fails 100% of reconciles, so the rule
+        # needs at least 10 failures in 15m as well. Retries back off from 5ms,
+        # so a single record fails about 15 times in its first 3 minutes, then
+        # once at 5.5m, 11m, 22m, and every 17m after that. Its burst leaves the
+        # 15m window after about 16m, short of the 20m `for`, so one record
+        # never pages. At the backoff cap each failing record adds about one
+        # failure per 15m, so a total failure pages once about 10 records are
+        # failing, sooner while customers keep editing them.
+        - alert: ObjectStorageControllerDown
+          expr: |
+            (
+              sum by (cluster, namespace, controller) (increase(controller_runtime_reconcile_errors_total{namespace=~"object-storage-.*"}[15m]))
+              /
+              sum by (cluster, namespace, controller) (increase(controller_runtime_reconcile_total{namespace=~"object-storage-.*"}[15m]))
+            ) > 0.9
+            and
+            sum by (cluster, namespace, controller) (increase(controller_runtime_reconcile_errors_total{namespace=~"object-storage-.*"}[15m])) >= 10
+          for: 20m
+          labels:
+            severity: critical
+            service: control-plane
+            team: platform
+          annotations:
+            summary: "Object Storage's {{ $labels.controller }} controller is failing nearly every reconcile on {{ $labels.cluster }}"
+            description: "{{ $value | humanizePercentage }} of the {{ $labels.controller }} controller's reconciles in {{ $labels.namespace }} on {{ $labels.cluster }} have failed for 20 minutes, across many records. Customers' changes to these resources are accepted but don't take effect. The failing records' conditions say why."
+            runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragecontrollerdown
+
         # ObjectStorageReconcileErrorsHigh misses a single record that keeps failing:
         # healthy reconciles keep the ratio under 10%, and once the record's
         # retry backoff passes 5m, windows with no reconciles give 0/0, which
@@ -66,6 +96,30 @@ spec:
             summary: "Object Storage's {{ $labels.controller }} controller has been failing reconciles for 30 minutes on {{ $labels.cluster }}"
             description: "The {{ $labels.controller }} controller in {{ $labels.namespace }} on {{ $labels.cluster }} has kept failing to reconcile for 30 minutes, so at least one record isn't progressing. The failing records' conditions say why."
             runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragereconcilefailing
+
+        # The critical form of ObjectStorageWebhookErrors: a webhook answering
+        # nearly every request with a server error refuses every write to its
+        # resource, while the manager stays up. Webhook requests come from
+        # writes and are never retried with backoff, so 10 requests in 10m is
+        # enough to tell an outage from a single unlucky request.
+        - alert: ObjectStorageWebhookDown
+          expr: |
+            (
+              sum by (cluster, namespace, webhook) (increase(controller_runtime_webhook_requests_total{namespace=~"object-storage-.*", code=~"5.."}[10m]))
+              /
+              sum by (cluster, namespace, webhook) (increase(controller_runtime_webhook_requests_total{namespace=~"object-storage-.*"}[10m]))
+            ) > 0.9
+            and
+            sum by (cluster, namespace, webhook) (increase(controller_runtime_webhook_requests_total{namespace=~"object-storage-.*"}[10m])) >= 10
+          for: 10m
+          labels:
+            severity: critical
+            service: control-plane
+            team: platform
+          annotations:
+            summary: "Object Storage's {{ $labels.webhook }} webhook is refusing nearly every write on {{ $labels.cluster }}"
+            description: "{{ $value | humanizePercentage }} of requests to {{ $labels.webhook }} in {{ $labels.namespace }} on {{ $labels.cluster }} have returned server errors for 10 minutes. The webhooks fail closed, so nearly every write to that resource is refused."
+            runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragewebhookdown
 
         - alert: ObjectStorageWebhookErrors
           expr: |

@@ -32,6 +32,24 @@ progressing.
 3. Read the manager's logs for the same records. A `forbidden` error means the
    manager lacks a permission.
 
+## ObjectStorageControllerDown
+
+Severity critical: it pages on-call in production.
+
+A controller has failed over 90% of its reconciles for 20 minutes, across many
+records. The manager is up and accepts writes, but customers' changes to that
+kind of resource don't take effect. One stuck record can't fire this alert:
+that case is `ObjectStorageReconcileFailing`.
+
+1. Look for what changed for everyone at once: a release of the manager, a
+   change to its permissions or config, or an outage of a service it calls.
+   If a release started it, roll back first.
+2. Read the manager's logs for the controller the alert names. The same error
+   repeating for every record points at the shared cause. A `forbidden` error
+   means the manager lacks a permission.
+3. Read a few failing records' status conditions to confirm they fail the
+   same way.
+
 ## ObjectStorageReconcileFailing
 
 A controller has kept failing at least one reconcile for 30 minutes. Unlike
@@ -42,6 +60,19 @@ A controller has kept failing at least one reconcile for 30 minutes. Unlike
 2. Read that record's status conditions; they name the failing step and say
    why.
 3. Then follow step 3 of `ObjectStorageReconcileErrorsHigh` above.
+
+## ObjectStorageWebhookDown
+
+Severity critical: it pages on-call in production.
+
+A webhook has answered over 90% of its requests with a server error for 10
+minutes. The webhooks fail closed, so nearly every write to that kind of
+resource is refused, even though the manager is up.
+
+1. Look for what changed: a release of the manager, an expired or rotated
+   webhook certificate, or an outage of Milo, which the webhooks read while
+   validating. If a release started it, roll back first.
+2. Read the manager's logs for the webhook the alert names.
 
 ## ObjectStorageWebhookErrors
 
