@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: object-storage-manager
+  labels:
+    app.kubernetes.io/name: object-storage
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      control-plane: object-storage
+      app.kubernetes.io/name: object-storage
