@@ -48,6 +48,16 @@ task test:activity-policies
 
 The Activity Policy Tests workflow runs the same check when policies or tests change.
 
+### Metrics and alerts
+
+The manager serves controller-runtime metrics on its `metrics` port (8443). `config/components/prometheus-controller-manager` adds a VictoriaMetrics scrape and alert rules on the deploy side; it isn't part of the dev overlay. Every alert has a section in [docs/runbooks](docs/runbooks/README.md) and a promtool unit test in `test/alerts`:
+
+```bash
+task test:alerts
+```
+
+The Tests workflow runs the same check.
+
 ### Adding a resource
 
 1. Add `api/objectstorage/v1alpha1/<kind>_types.go` with the type, its list type, kubebuilder markers including the resource scope, and an `init()` that registers both with `SchemeBuilder`.
