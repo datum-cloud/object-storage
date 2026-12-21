@@ -1,0 +1,16 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  labels:
+    app.kubernetes.io/name: object-storage
+    app.kubernetes.io/managed-by: kustomize
+  name: object-storage-manager
+spec:
+  selector:
+    matchLabels:
+      control-plane: object-storage
+      app.kubernetes.io/name: object-storage
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      scheme: http

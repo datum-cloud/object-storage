@@ -19,9 +19,10 @@ internal/validation/    # admission validation rules, per API group
 test/e2e/               # chainsaw e2e tests, one folder per suite
 internal/config/        # operator configuration (ObjectStorageOperator)
 config/base/            # CRDs and manager
-config/components/      # namespace, RBAC, leader election
+config/components/      # namespace, RBAC, leader election, activity policies, monitoring
 config/overlays/dev/    # kind development overlay
 hack/                   # boilerplate and generation helpers
+docs/runbooks/          # what to check when an alert fires
 ```
 
 ## Adding a resource
