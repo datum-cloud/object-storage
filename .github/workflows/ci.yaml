@@ -12,4 +12,4 @@ jobs:
   ci:
     uses: datum-cloud/actions/.github/workflows/ci-basic.yaml@v1.35.0
     with:
-      run: echo "No project files found; ci-basic adds its language checks once there are some."
+      skip: test

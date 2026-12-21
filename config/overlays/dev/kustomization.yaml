@@ -1,0 +1,83 @@
+namespace: object-storage-system
+
+images:
+  - name: ghcr.io/datum-cloud/object-storage
+    newTag: dev
+
+resources:
+  - ../../base/crd
+  - ../../base/manager
+  - ../../base/certmanager
+
+components:
+  - ../../components/namespace
+  - ../../base/webhook
+  - ../../components/controller_rbac
+
+configMapGenerator:
+  - name: object-storage-config
+    behavior: replace
+    files:
+      - config.yaml
+    options:
+      disableNameSuffixHash: true
+
+patches:
+  - path: dev_patch.yaml
+  - target:
+      kind: Certificate
+      name: object-storage-serving-cert
+    patch: |-
+      - op: replace
+        path: /spec/dnsNames
+        value:
+          - object-storage-webhook.object-storage-system.svc
+          - object-storage-webhook.object-storage-system.svc.cluster.local
+
+replacements:
+  - source:
+      kind: Certificate
+      group: cert-manager.io
+      version: v1
+      name: object-storage-serving-cert
+      fieldPath: .metadata.namespace
+    targets:
+      - select:
+          kind: ValidatingWebhookConfiguration
+        fieldPaths:
+          - .metadata.annotations.[cert-manager.io/inject-ca-from]
+        options:
+          delimiter: '/'
+          index: 0
+          create: true
+      - select:
+          kind: MutatingWebhookConfiguration
+        fieldPaths:
+          - .metadata.annotations.[cert-manager.io/inject-ca-from]
+        options:
+          delimiter: '/'
+          index: 0
+          create: true
+  - source:
+      kind: Certificate
+      group: cert-manager.io
+      version: v1
+      name: object-storage-serving-cert
+      fieldPath: .metadata.name
+    targets:
+      - select:
+          kind: ValidatingWebhookConfiguration
+        fieldPaths:
+          - .metadata.annotations.[cert-manager.io/inject-ca-from]
+        options:
+          delimiter: '/'
+          index: 1
+          create: true
+      - select:
+          kind: MutatingWebhookConfiguration
+        fieldPaths:
+          - .metadata.annotations.[cert-manager.io/inject-ca-from]
+        options:
+          delimiter: '/'
+          index: 1
+          create: true

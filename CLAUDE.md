@@ -1,0 +1,74 @@
+# object-storage
+
+Datum Cloud object storage service. Built from [controller-template](https://github.com/milo-os/controller-template), bootstrapped from the `crm` service foundation and modeled after the `billing` service conventions.
+
+## Architecture
+
+- **CRD-based**: kubebuilder v4 CRDs under `objectstorage.datumapis.com/v1alpha1`, served by Milo's API server.
+- **One controller manager**: `cmd/object-storage` runs the `operator` subcommand (controller-runtime). Reconcilers and admission webhooks are registered in `cmd/object-storage/cmd/operator.go`.
+- **Milo control plane aware**: the `kubeconfigPath` operator config field points the manager at Milo's API server; empty means in-cluster config.
+
+## Repo layout
+
+```
+cmd/object-storage/     # binary entrypoint and cobra commands
+api/objectstorage/v1alpha1/ # object storage CRD type definitions
+api/example/v1alpha1/   # template example resource (reference only)
+internal/webhook/       # admission webhooks, per API group
+internal/validation/    # admission validation rules, per API group
+test/e2e/               # chainsaw e2e tests, one folder per suite
+test/alerts/            # promtool unit tests for the alert rules
+internal/config/        # operator configuration (ObjectStorageOperator)
+config/base/            # CRDs and manager
+config/components/      # namespace, RBAC, leader election, activity policies, monitoring
+config/overlays/dev/    # kind development overlay
+hack/                   # boilerplate and generation helpers
+docs/runbooks/          # what to check when an alert fires
+```
+
+## Adding a resource
+
+1. Add `api/objectstorage/v1alpha1/<kind>_types.go` with the type and list type, `+kubebuilder:object:root=true`, a `+kubebuilder:resource:scope=...` marker, and an `init()` that registers both through `SchemeBuilder.Register`.
+2. Run `task generate && task manifests`. `hack/sync-crd-kustomization.sh` adds the CRD to `config/base/crd/kustomization.yaml`.
+
+## Admission webhooks
+
+Follow the service-catalog layout. Webhooks live in `internal/webhook/<group>/v1alpha1` (package `v1alpha1`), expose `Setup<Kind>WebhookWithManager`, handle defaulting and logging, and delegate every rule to `internal/validation/<group>`. Validation functions are named `Validate<Kind>Create/Update/Delete`, return a `field.ErrorList`, and are covered by table-driven unit tests; the webhook turns the list into `apierrors.NewInvalid`. Every `+kubebuilder:webhook` marker must set `serviceName=object-storage-webhook`, the manager's webhook Service; controller-gen otherwise writes `webhook-service`, which does not exist.
+
+## Activity policies
+
+Each user-facing resource gets an `ActivityPolicy` in `config/components/activity-policies/<kind>-policy.yaml` (listed in that component's kustomization) and a `test/activity-policies/<kind>.test.yaml`. Follow the `test-policy` skill: test every rule, assert exact summaries and links, and cover no-match cases (system actors, reads, status, failed and dry-run requests). Never copy actual output into an expectation. `task test:activity-policies` runs with `--fail-on-untested --fail-on-untested-rules`. Keep `ACTIVITYTOOL_VERSION` in the Taskfile and `activitytool-version` in `.github/workflows/activity-policies.yaml` in sync.
+
+## Example resource
+
+The template's example `Resource` kind is kept as a working reference: in its own `example.miloapis.com` API group: `api/example/v1alpha1/resource_types.go`, its reconciler in `internal/controller/example/`, its defaulting and validating webhooks in `internal/webhook/example/v1alpha1/` with their rules in `internal/validation/example/`, and a sample in `config/samples/`. Follow it when adding object storage resources, controllers, and webhooks. Remove it once real resources exist.
+
+## Reconcile errors
+
+Return an error from `Reconcile` only when a retry can fix it.
+
+- **A failure no retry can fix**: set a condition naming the case and return `reconcile.TerminalError(err)`.
+- **A wait for something else**: set a condition, watch what you wait for, and return no error; if you cannot watch it, return `ctrl.Result{RequeueAfter: <interval>}`. Do not use `Result.Requeue`.
+- **Anything else** (timeouts, conflicts, server errors): return the error.
+
+## Verification
+
+```bash
+export TASK_X_REMOTE_TASKFILES=1
+task generate && task manifests
+task build && task test && task lint
+task test:alerts            # after changing an alert rule
+kustomize build config/overlays/dev
+
+# End to end, against the test-infra kind cluster (the user creates it with task dev:setup)
+task dev:deploy
+task test:e2e -- <suite>    # a folder under test/e2e; omit to run all
+```
+
+Add a chainsaw suite under `test/e2e/<suite>/` for each resource's controller and webhook behavior.
+
+## Metrics and logs
+
+Each alert in `config/components/prometheus-controller-manager/vmrule.yaml` gets a test in `test/alerts/alerts.test.yaml`: when it fires, and the cases it must stay quiet for. Work out the expected firing times from the rule; never copy promtool output into an expectation. `task test:alerts` runs them, and so does CI. Each alert also gets a section in `docs/runbooks/README.md`, which its `runbook_url` links to.
+
+Create every metric and logger through `go.miloapis.com/instrumentation`, naming labels with its labels constants. The instrumentation adoption test enforces this; see https://github.com/milo-os/instrumentation/blob/main/ADOPTING.md.
