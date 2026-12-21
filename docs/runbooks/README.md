@@ -6,8 +6,12 @@ and route to the platform team.
 
 ## ObjectStorageManagerDown
 
-No `object-storage-manager` replica is available, so no resources are
-reconciled and writes to them are refused: the admission webhooks fail closed.
+Severity critical: it pages on-call in production.
+
+No `object-storage-manager` replica has been ready for 5 minutes, so no
+resources are reconciled and writes to them are refused: the admission
+webhooks fail closed. Pods that crash-loop or fail their readiness probe
+count as unavailable, so this fires for those too.
 
 1. Check the pods in `object-storage-system` and their recent events: a crash
    loop, an image that won't pull, or a volume that won't mount (the webhook

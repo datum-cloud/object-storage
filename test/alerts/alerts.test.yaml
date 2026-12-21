@@ -23,7 +23,7 @@ tests:
       - expr: ALERTS{alertname="ObjectStorageManagerDown",alertstate="firing"}
         eval_time: 6m
         exp_samples:
-          - labels: 'ALERTS{alertname="ObjectStorageManagerDown",alertstate="firing",cluster="prod",namespace="object-storage-system",severity="warning",service="control-plane",team="platform"}'
+          - labels: 'ALERTS{alertname="ObjectStorageManagerDown",alertstate="firing",cluster="prod",namespace="object-storage-system",severity="critical",service="control-plane",team="platform"}'
             value: 1
 
   # ---------------------------------------------------------------------------
