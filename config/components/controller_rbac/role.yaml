@@ -45,3 +45,17 @@ rules:
   - get
   - patch
   - update
+- apiGroups:
+  - objectstorage.datumapis.com
+  resources:
+  - objectstorageclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - objectstorage.datumapis.com
+  resources:
+  - objectstorageclasses/status
+  verbs:
+  - update

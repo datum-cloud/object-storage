@@ -1,0 +1,16 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStorageClass
+metadata:
+  name: e2e-class-a
+  generation: 2
+spec:
+  default: false
+status:
+  observedGeneration: 2
+  (conditions[?type == 'Ready']):
+    - status: "True"
+      reason: Ready
+      observedGeneration: 2
+  (conditions[?type == 'ProviderReady']):
+    - status: "True"
+      observedGeneration: 2

@@ -23,11 +23,13 @@ import (
 	"go.miloapis.com/instrumentation/buildinfo"
 	"go.miloapis.com/instrumentation/logging"
 
-	objectstoragev1alpha1 "go.datum.net/object-storage/api/objectstorage/v1alpha1"
 	examplev1alpha1 "go.datum.net/object-storage/api/example/v1alpha1"
+	objectstoragev1alpha1 "go.datum.net/object-storage/api/objectstorage/v1alpha1"
 	"go.datum.net/object-storage/internal/config"
 	examplecontroller "go.datum.net/object-storage/internal/controller/example"
+	objectstoragecontroller "go.datum.net/object-storage/internal/controller/objectstorage"
 	examplewebhookv1alpha1 "go.datum.net/object-storage/internal/webhook/example/v1alpha1"
+	objectstoragewebhookv1alpha1 "go.datum.net/object-storage/internal/webhook/objectstorage/v1alpha1"
 )
 
 var (
@@ -131,6 +133,14 @@ func newOperatorCommand(info BuildInfo) *cobra.Command {
 
 			if err = examplewebhookv1alpha1.SetupResourceWebhookWithManager(mgr); err != nil {
 				return fmt.Errorf("creating example Resource webhook: %w", err)
+			}
+
+			if err = (&objectstoragecontroller.ObjectStorageClassReconciler{}).SetupWithManager(mgr); err != nil {
+				return fmt.Errorf("creating ObjectStorageClass controller: %w", err)
+			}
+
+			if err = objectstoragewebhookv1alpha1.SetupObjectStorageClassWebhookWithManager(mgr); err != nil {
+				return fmt.Errorf("creating ObjectStorageClass webhook: %w", err)
 			}
 
 			if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

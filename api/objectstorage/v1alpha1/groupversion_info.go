@@ -2,7 +2,6 @@
 
 // Package v1alpha1 contains API Schema definitions for the objectstorage.datumapis.com v1alpha1 API group.
 //
-// No resources yet: add a <kind>_types.go file here (see README.md).
 // +kubebuilder:object:generate=true
 // +groupName=objectstorage.datumapis.com
 package v1alpha1

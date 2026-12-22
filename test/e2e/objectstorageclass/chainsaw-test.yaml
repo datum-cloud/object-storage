@@ -1,0 +1,128 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: objectstorageclass
+spec:
+  description: |
+    Tests the ObjectStorageClass schema, validating webhook, and controller:
+    - An incomplete class is rejected.
+    - Ready starts as Pending and follows the ProviderReady condition.
+    - The provider and the configuration reference can't be changed.
+    - Two classes can't share a configuration.
+    - Only one class can be the default, and the default can be switched.
+    - A default change doesn't affect Ready, and ProviderReady confirms that
+      the provider has seen it.
+
+    No provider controller runs here, so a script writes ProviderReady. The
+    default class is cluster-wide, so this suite needs a cluster without one.
+
+  # The default class affects every other suite that uses classes.
+  concurrent: false
+
+  steps:
+    - name: reject-incomplete-classes
+      description: A class without a spec, a provider, or a complete reference is rejected.
+      try:
+        - create:
+            file: resources/class-without-spec.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'spec')): true
+        - create:
+            file: resources/class-without-provider.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'spec.provider')): true
+        - create:
+            file: resources/class-incomplete-reference.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'spec.parametersRef.name')): true
+
+    - name: start-pending
+      description: A new default class isn't ready until the provider reports.
+      try:
+        - create:
+            file: resources/class-a-default.yaml
+        - assert:
+            file: assertions/class-a-pending.yaml
+
+    - name: follow-the-provider
+      description: Ready copies a provider failure and becomes True once the provider is ready.
+      try:
+        - script:
+            content: ./scripts/report-provider-ready.sh e2e-class-a 1 False InvalidCredentials
+        - assert:
+            file: assertions/class-a-provider-failing.yaml
+        - script:
+            content: ./scripts/report-provider-ready.sh e2e-class-a 1 True Verified
+        - assert:
+            file: assertions/class-a-ready.yaml
+
+    - name: reject-immutable-changes
+      description: The provider and the configuration reference can't be changed.
+      try:
+        - patch:
+            file: resources/patch-a-provider.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'provider is immutable')): true
+        - patch:
+            file: resources/patch-a-reference.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'parametersRef is immutable')): true
+
+    - name: reject-duplicate-reference
+      description: A second class with the same configuration is rejected.
+      try:
+        - create:
+            file: resources/class-duplicate-reference.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'ObjectStorageClass "e2e-class-a" already uses this configuration')): true
+
+    - name: reject-second-default
+      description: A second default is rejected on create and on update.
+      try:
+        - create:
+            file: resources/class-second-default.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'ObjectStorageClass "e2e-class-a" is already the default')): true
+        - create:
+            file: resources/class-b.yaml
+        - patch:
+            file: resources/patch-b-default.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'ObjectStorageClass "e2e-class-a" is already the default')): true
+
+    - name: switch-default
+      description: Once the first class stops being the default, the second one can take over right away.
+      try:
+        - patch:
+            file: resources/patch-a-not-default.yaml
+        - patch:
+            file: resources/patch-b-default.yaml
+        - assert:
+            file: assertions/class-b-default.yaml
+
+    - name: confirm-default-change
+      description: The old default stays ready, and ProviderReady shows when the provider has seen the change.
+      try:
+        - assert:
+            file: assertions/class-a-not-default-unseen.yaml
+        - script:
+            content: ./scripts/report-provider-ready.sh e2e-class-a 2 True Verified
+        - assert:
+            file: assertions/class-a-not-default-seen.yaml

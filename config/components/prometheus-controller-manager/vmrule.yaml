@@ -138,3 +138,28 @@ spec:
             description: "{{ $value | humanizePercentage }} of requests to {{ $labels.webhook }} in {{ $labels.namespace }} on {{ $labels.cluster }} have returned server errors for 10 minutes. The webhooks fail closed, so writes to those resources are refused."
             runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragewebhookerrors
 
+        # Reads the class from Milo through the metrics that
+        # config/resources-metrics defines, so it works while the manager is
+        # down. `unless` keeps a default class with no Ready condition at all
+        # in the result, and comparing the generations discounts a Ready that
+        # predates the class's last change. Classes are cluster-scoped, so
+        # there is no namespace to group by.
+        - alert: ObjectStorageDefaultClassNotReady
+          expr: |
+            max by (cluster, resource_name) (milo_object_storage_classes_default) == 1
+            unless
+            (
+              max by (cluster, resource_name) (milo_object_storage_classes_status_condition{type="Ready"}) == 1
+              and
+              max by (cluster, resource_name) (milo_object_storage_classes_observed_generation)
+                == max by (cluster, resource_name) (milo_object_storage_classes_generation)
+            )
+          for: 5m
+          labels:
+            severity: critical
+            service: control-plane
+            team: platform
+          annotations:
+            summary: "Object Storage's default class {{ $labels.resource_name }} isn't ready on {{ $labels.cluster }}"
+            description: "ObjectStorageClass {{ $labels.resource_name }} on {{ $labels.cluster }} is the default but hasn't been ready for 5 minutes. Projects that turn on Object Storage may not get working storage, and projects that already use it may be affected too. The class's conditions say why."
+            runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragedefaultclassnotready

@@ -51,3 +51,23 @@ webhooks:
     resources:
     - resources
   sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: object-storage-webhook
+      namespace: system
+      path: /validate-objectstorage-datumapis-com-v1alpha1-objectstorageclass
+  failurePolicy: Fail
+  name: vobjectstorageclass.objectstorage.objectstorage.datumapis.com
+  rules:
+  - apiGroups:
+    - objectstorage.datumapis.com
+    apiVersions:
+    - v1alpha1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - objectstorageclasses
+  sideEffects: None

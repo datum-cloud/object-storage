@@ -237,3 +237,140 @@ tests:
         exp_samples:
           - labels: 'ALERTS{alertname="ObjectStorageWebhookDown",alertstate="firing",cluster="prod",namespace="object-storage-system",webhook="/validate-example-miloapis-com-v1alpha1-resource",severity="critical",service="control-plane",team="platform"}'
             value: 1
+
+  # ---------------------------------------------------------------------------
+  # ObjectStorageDefaultClassNotReady
+  # ---------------------------------------------------------------------------
+  # The expression is true from the start, so the 5m `for` makes the alert fire
+  # at 5m. ProviderReady is True throughout for the "failed" class: only Ready
+  # counts.
+  - name: Default class not ready fires after 5m when Ready is False, missing or out of date
+    interval: 1m
+    input_series:
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="failed"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="failed"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="prod",resource_name="failed"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="failed",type="Ready",reason="InvalidCredentials"}'
+        values: '0x15'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="failed",type="ProviderReady",reason="Ready"}'
+        values: '1x15'
+      # No status yet.
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="no-status"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="no-status"}'
+        values: '1x15'
+      # Ready is True, but for the version before the last change.
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="out-of-date"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="out-of-date"}'
+        values: '2x15'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="prod",resource_name="out-of-date"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="out-of-date",type="Ready",reason="Ready"}'
+        values: '1x15'
+      # Ready for its current version.
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="ready"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="ready"}'
+        values: '2x15'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="prod",resource_name="ready"}'
+        values: '2x15'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="ready",type="Ready",reason="Ready"}'
+        values: '1x15'
+      # Not ready, but not the default.
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="not-default"}'
+        values: '0x15'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="not-default"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="prod",resource_name="not-default"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="not-default",type="Ready",reason="Pending"}'
+        values: '0x15'
+      # Another cluster has a class of the same name, and it is ready.
+      - series: 'milo_object_storage_classes_default{cluster="staging",resource_name="failed"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_generation{cluster="staging",resource_name="failed"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="staging",resource_name="failed"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_status_condition{cluster="staging",resource_name="failed",type="Ready",reason="Ready"}'
+        values: '1x15'
+    promql_expr_test:
+      - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
+        eval_time: 4m
+        exp_samples: []
+      - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
+        eval_time: 6m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing",cluster="prod",resource_name="failed",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+          - labels: 'ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing",cluster="prod",resource_name="no-status",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+          - labels: 'ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing",cluster="prod",resource_name="out-of-date",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+
+  # "broken" stops being ready at 10m, so it fires at 15m. "blip" is not ready
+  # from 10m to 13m, short of the 5m `for`. The reason label changes with the
+  # condition, as it does on the exporter.
+  - name: Default class not ready fires when a ready class breaks, not when it recovers within 5m
+    interval: 1m
+    input_series:
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="broken"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="broken"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="prod",resource_name="broken"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="broken",type="Ready",reason="Ready"}'
+        values: '1x9 stale'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="broken",type="Ready",reason="Unavailable"}'
+        values: '_x10 0x15'
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="blip"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="blip"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="prod",resource_name="blip"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="blip",type="Ready",reason="Ready"}'
+        values: '1x9 stale _x3 1x11'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="blip",type="Ready",reason="Unavailable"}'
+        values: '_x10 0x3 stale'
+    promql_expr_test:
+      - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
+        eval_time: 14m
+        exp_samples: []
+      - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
+        eval_time: 16m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing",cluster="prod",resource_name="broken",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+      - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
+        eval_time: 25m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing",cluster="prod",resource_name="broken",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+
+  # The class stops being the default at 10m without ever becoming ready.
+  - name: Default class not ready resolves when the class stops being the default
+    interval: 1m
+    input_series:
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="old"}'
+        values: '1x9 0x10'
+      - series: 'milo_object_storage_classes_generation{cluster="prod",resource_name="old"}'
+        values: '1x9 2x10'
+      - series: 'milo_object_storage_classes_observed_generation{cluster="prod",resource_name="old"}'
+        values: '1x9 2x10'
+      - series: 'milo_object_storage_classes_status_condition{cluster="prod",resource_name="old",type="Ready",reason="Pending"}'
+        values: '0x20'
+    promql_expr_test:
+      - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
+        eval_time: 9m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing",cluster="prod",resource_name="old",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+      - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
+        eval_time: 11m
+        exp_samples: []

@@ -20,6 +20,7 @@ test/e2e/               # chainsaw e2e tests, one folder per suite
 test/alerts/            # promtool unit tests for the alert rules
 internal/config/        # operator configuration (ObjectStorageOperator)
 config/base/            # CRDs and manager
+config/resources-metrics/ # resource fields exported as metrics, for alerts
 config/components/      # namespace, RBAC, leader election, activity policies, monitoring
 config/overlays/dev/    # kind development overlay
 hack/                   # boilerplate and generation helpers
@@ -31,9 +32,14 @@ docs/runbooks/          # what to check when an alert fires
 1. Add `api/objectstorage/v1alpha1/<kind>_types.go` with the type and list type, `+kubebuilder:object:root=true`, a `+kubebuilder:resource:scope=...` marker, and an `init()` that registers both through `SchemeBuilder.Register`.
 2. Run `task generate && task manifests`. `hack/sync-crd-kustomization.sh` adds the CRD to `config/base/crd/kustomization.yaml`.
 
+- Declare `Spec` as `json:"spec"`, without the `omitempty` the example resource has. An optional `spec` lets an object skip the checks on the fields inside it.
+- Use a spec field, not a label, for anything a controller must confirm. A label change doesn't change `generation`, so `observedGeneration` can't show that the controller saw it.
+
 ## Admission webhooks
 
-Follow the service-catalog layout. Webhooks live in `internal/webhook/<group>/v1alpha1` (package `v1alpha1`), expose `Setup<Kind>WebhookWithManager`, handle defaulting and logging, and delegate every rule to `internal/validation/<group>`. Validation functions are named `Validate<Kind>Create/Update/Delete`, return a `field.ErrorList`, and are covered by table-driven unit tests; the webhook turns the list into `apierrors.NewInvalid`. Every `+kubebuilder:webhook` marker must set `serviceName=object-storage-webhook`, the manager's webhook Service; controller-gen otherwise writes `webhook-service`, which does not exist.
+Follow the service-catalog layout. Webhooks live in `internal/webhook/<group>/v1alpha1` (package `v1alpha1`), expose `Setup<Kind>WebhookWithManager`, handle defaulting and logging, and delegate their rules to `internal/validation/<group>`. Put each rule in the first place that can express it: the CRD schema (required fields, lengths, enums), then a CEL rule (`+kubebuilder:validation:XValidation`), for example for immutable fields, and Go only for what CEL can't do, such as comparing with other objects. Cover schema and CEL rules with envtest. Validation functions are named `Validate<Kind>Create/Update/Delete`, return a `field.ErrorList`, and are covered by table-driven unit tests; the webhook turns the list into `apierrors.NewInvalid`. Every `+kubebuilder:webhook` marker must set `serviceName=object-storage-webhook`, the manager's webhook Service; controller-gen otherwise writes `webhook-service`, which does not exist.
+
+When a rule compares with other objects, list them with the manager's `GetAPIReader()`, because the cache can be stale right after a change. If the list fails, return an internal error so the write is refused. On update, run the check only when the field it covers changes, so unrelated edits aren't blocked.
 
 ## Activity policies
 
@@ -42,6 +48,30 @@ Each user-facing resource gets an `ActivityPolicy` in `config/components/activit
 ## Example resource
 
 The template's example `Resource` kind is kept as a working reference: in its own `example.miloapis.com` API group: `api/example/v1alpha1/resource_types.go`, its reconciler in `internal/controller/example/`, its defaulting and validating webhooks in `internal/webhook/example/v1alpha1/` with their rules in `internal/validation/example/`, and a sample in `config/samples/`. Follow it when adding object storage resources, controllers, and webhooks. Remove it once real resources exist.
+
+## Status conditions
+
+When a provider controller reports on a resource, use two conditions with one writer each. `ObjectStorageClass` is the reference (`internal/controller/objectstorage/`).
+
+- **`ProviderReady`**: written only by the provider controller, with `observedGeneration`.
+- **`Ready`**: written only by this repo's controller, computed from `ProviderReady` by a function with no API client. This is the condition readers check.
+
+| `ProviderReady` | `Ready` |
+|---|---|
+| Missing | `False`, reason `Pending` |
+| `False` or `Unknown` | `False`, with the provider's reason |
+| `True` | `True`, reason `Ready` |
+
+This ignores the generation of `ProviderReady`, which is right only while nothing the provider acts on can change, as in `ObjectStorageClass`. If the spec has an editable field that the provider acts on, treat a `ProviderReady` for an older generation as missing. Otherwise `Ready` would describe the old spec.
+
+Copy the provider's message only on resources customers can't read. Export condition types and reasons as constants from the API package.
+
+Write status with `Status().Update(ctx, obj, client.FieldOwner(<manager>))` on the object you just read:
+
+- If someone else wrote in between, the `resourceVersion` no longer matches and the API server returns a conflict. Return that error from `Reconcile`, and it retries with fresh data, so another writer's condition is never overwritten.
+- The field owner doesn't prevent overwrites. It records in `managedFields` which controller changed what.
+- Skip the write when nothing changed, or the update triggers another reconcile forever.
+- Don't use `client.Apply`, which is deprecated, or a merge patch without a `resourceVersion`, which replaces the whole `conditions` list.
 
 ## Reconcile errors
 
@@ -55,6 +85,7 @@ Return an error from `Reconcile` only when a retry can fix it.
 
 ```bash
 export TASK_X_REMOTE_TASKFILES=1
+export KUBEBUILDER_ASSETS="$(setup-envtest use 1.31.0 -p path)"   # the controller tests fail at startup without it
 task generate && task manifests
 task build && task test && task lint
 task test:alerts            # after changing an alert rule
@@ -68,6 +99,14 @@ task test:e2e -- <suite>    # a folder under test/e2e; omit to run all
 Add a chainsaw suite under `test/e2e/<suite>/` for each resource's controller and webhook behavior.
 
 ## Metrics and logs
+
+To alert on a resource's status, don't add a Go metric. Export its fields with `kube-state-metrics` configuration in `config/resources-metrics`, and write the alert on those metrics. `ObjectStorageDefaultClassNotReady` is the reference.
+
+- Export `status_condition`, `generation` and `observed_generation`, plus any spec field the alert needs.
+- Write the rule as "should be ready `unless` it is ready for the current generation", so a missing or outdated `Ready` also fires.
+- Group by `resource_name`; the exporter's scrape config renames `name` to it.
+- The `infra` repo must deploy the configuration before the alert can fire.
+- The exporter reads the platform control plane. Before using this for a resource in project control planes, such as `ObjectStore`, check that it can be read there.
 
 Each alert in `config/components/prometheus-controller-manager/vmrule.yaml` gets a test in `test/alerts/alerts.test.yaml`: when it fires, and the cases it must stay quiet for. Work out the expected firing times from the rule; never copy promtool output into an expectation. `task test:alerts` runs them, and so does CI. Each alert also gets a section in `docs/runbooks/README.md`, which its `runbook_url` links to.
 
