@@ -12,7 +12,7 @@ import (
 )
 
 func TestObjectStorageClassReady(t *testing.T) {
-	const pendingMessage = `Waiting for provider "example" to report on generation 2.`
+	const pendingMessage = `Waiting for provider "example" to report.`
 	provider := func(status metav1.ConditionStatus, generation int64) *metav1.Condition {
 		return &metav1.Condition{
 			Type: "ProviderReady", Status: status, ObservedGeneration: generation,
@@ -28,9 +28,9 @@ func TestObjectStorageClassReady(t *testing.T) {
 		message  string
 	}{
 		{name: "missing", status: "False", reason: "Pending", message: pendingMessage},
-		{name: "true for an older generation", provider: provider("True", 1), status: "False", reason: "Pending", message: pendingMessage},
-		{name: "false for an older generation", provider: provider("False", 1), status: "False", reason: "Pending", message: pendingMessage},
-		{name: "true without a generation", provider: provider("True", 0), status: "False", reason: "Pending", message: pendingMessage},
+		{name: "true for an older generation", provider: provider("True", 1), status: "True", reason: "Ready", message: "The provider is ready."},
+		{name: "false for an older generation", provider: provider("False", 1), status: "False", reason: "FromProvider", message: "Said by the provider."},
+		{name: "true without a generation", provider: provider("True", 0), status: "True", reason: "Ready", message: "The provider is ready."},
 		{name: "false", provider: provider("False", 2), status: "False", reason: "FromProvider", message: "Said by the provider."},
 		{name: "unknown", provider: provider("Unknown", 2), status: "False", reason: "FromProvider", message: "Said by the provider."},
 		{name: "true", provider: provider("True", 2), status: "True", reason: "Ready", message: "The provider is ready."},

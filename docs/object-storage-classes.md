@@ -36,9 +36,9 @@ kubectl wait --for=condition=Ready objectstorageclass/example --timeout=60s
 | `Ready` | Object Storage | The class can be used. This is the one to check. |
 | `ProviderReady` | The provider controller | The provider accepted the class and its configuration. |
 
-`Ready` is `True` only while `ProviderReady` is `True` for the current version of the class. When it's `False`, the reason says why:
+`Ready` is `True` while `ProviderReady` is `True`. When it's `False`, the reason says why:
 
-- **`Pending`:** the provider hasn't reported on the current version of the class. If it stays this way, check that the provider controller is running, that `spec.provider` matches its identity, and that it sets `observedGeneration` on `ProviderReady`.
+- **`Pending`:** the provider has never reported on the class. If it stays this way, check that the provider controller is running and that `spec.provider` matches its identity.
 - **Anything else:** the provider reported a problem. The reason and message are the provider's own.
 
 ```sh
@@ -60,18 +60,20 @@ Only one class can be the default, so switching takes two steps. If classes are 
    kubectl get objectstorageclasses
    ```
 
-The switch takes effect as soon as each change is saved, even if a provider controller is down. Between steps 2 and 3 there is no default, so projects can't turn on Object Storage. Keep that gap short.
+The switch takes effect as soon as each change is saved, even if a provider controller is down. It doesn't change `Ready` on either class. Between steps 2 and 3 there is no default, so projects can't turn on Object Storage. Keep that gap short.
 
 **Projects that already use Object Storage keep their class.** Keep the old class and its provider controller for as long as any project uses them.
 
 ### Confirm that the provider saw the change
 
-Changing `default` creates a new version of the class, so `Ready` goes back to `False` with reason `Pending` until the provider reports on it. The provider has seen the change when `Ready` is `True` and these two numbers match:
+You don't need to wait for this, because the provider doesn't act on `default`. Changing it creates a new version of the class, and the provider has seen that version when these two numbers match:
 
 ```sh
 kubectl get objectstorageclass example \
-  -o jsonpath='{.metadata.generation} {.status.conditions[?(@.type=="Ready")].observedGeneration}{"\n"}'
+  -o jsonpath='{.metadata.generation} {.status.conditions[?(@.type=="ProviderReady")].observedGeneration}{"\n"}'
 ```
+
+If they never match, check that the provider controller is running and that it sets `observedGeneration` on `ProviderReady`.
 
 ## Change a class
 

@@ -15,12 +15,13 @@ const (
 	// the class with the configuration in spec.parametersRef.
 	//
 	// The provider must set the condition's observedGeneration to the
-	// metadata.generation it evaluated. Without it, the condition counts as out
-	// of date and the class never becomes Ready.
+	// metadata.generation it evaluated. It doesn't affect Ready; it lets
+	// operators confirm that the provider has seen a change to spec.default.
 	ObjectStorageClassProviderReady = "ProviderReady"
 
 	// ObjectStorageClassReady is written only by the Object Storage service. It
-	// is True while ProviderReady is True for the current generation.
+	// is True while ProviderReady is True, whatever generation the provider
+	// wrote it for.
 	ObjectStorageClassReady = "Ready"
 )
 
@@ -30,8 +31,8 @@ const (
 	// ObjectStorageClassReasonReady is used when a condition is True.
 	ObjectStorageClassReasonReady = "Ready"
 
-	// ObjectStorageClassReasonPending is used while the provider hasn't
-	// reported on the current generation of the class.
+	// ObjectStorageClassReasonPending is used until the provider first reports
+	// on the class.
 	ObjectStorageClassReasonPending = "Pending"
 )
 

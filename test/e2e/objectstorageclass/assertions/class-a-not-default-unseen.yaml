@@ -11,3 +11,6 @@ status:
     - status: "True"
       reason: Ready
       observedGeneration: 2
+  (conditions[?type == 'ProviderReady']):
+    - status: "True"
+      observedGeneration: 1

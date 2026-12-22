@@ -11,6 +11,7 @@ import (
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/watch"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -168,16 +169,29 @@ var _ = Describe("ObjectStorageClass controller", func() {
 		Expect(stored.Spec).To(Equal(class.Spec))
 	})
 
-	It("is not ready after a default change until the provider reports the new generation", func() {
+	It("stays ready through a default change that the provider hasn't seen", func() {
 		class := createClass("default-change")
 		applyProviderReady(class.Name, metav1.ConditionTrue, 1)
 		expectReady(class.Name, metav1.ConditionTrue, "Ready", 1)
 
-		Expect(k8sClient.Patch(ctx, class, client.RawPatch("application/merge-patch+json", []byte(`{"spec":{"default":true}}`)))).To(Succeed())
-		expectReady(class.Name, metav1.ConditionFalse, "Pending", 2)
+		By("recording every status the class goes through")
+		watcher, err := k8sClient.Watch(ctx, &objectstoragev1alpha1.ObjectStorageClassList{},
+			client.MatchingFields{"metadata.name": class.Name})
+		Expect(err).NotTo(HaveOccurred())
+		defer watcher.Stop()
 
-		applyProviderReady(class.Name, metav1.ConditionTrue, 2)
+		Expect(k8sClient.Patch(ctx, class, client.RawPatch("application/merge-patch+json", []byte(`{"spec":{"default":true}}`)))).To(Succeed())
 		expectReady(class.Name, metav1.ConditionTrue, "Ready", 2)
+		provider := apimeta.FindStatusCondition(getClass(class.Name).Status.Conditions, "ProviderReady")
+		Expect(provider.ObservedGeneration).To(Equal(int64(1)))
+
+		for seen := int64(0); seen < 2; {
+			var event watch.Event
+			Eventually(watcher.ResultChan()).Should(Receive(&event))
+			ready := apimeta.FindStatusCondition(event.Object.(*objectstoragev1alpha1.ObjectStorageClass).Status.Conditions, "Ready")
+			Expect(ready.Status).To(Equal(metav1.ConditionTrue))
+			seen = ready.ObservedGeneration
+		}
 	})
 
 	It("doesn't overwrite a provider report it hasn't read", func() {

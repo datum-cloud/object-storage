@@ -11,7 +11,8 @@ spec:
     - The provider and the configuration reference can't be changed.
     - Two classes can't share a configuration.
     - Only one class can be the default, and the default can be switched.
-    - Ready confirms that the provider has seen a default change.
+    - A default change doesn't affect Ready, and ProviderReady confirms that
+      the provider has seen it.
 
     No provider controller runs here, so a script writes ProviderReady. The
     default class is cluster-wide, so this suite needs a cluster without one.
@@ -117,11 +118,11 @@ spec:
             file: assertions/class-b-default.yaml
 
     - name: confirm-default-change
-      description: The old default is pending until the provider reports on its new generation.
+      description: The old default stays ready, and ProviderReady shows when the provider has seen the change.
       try:
         - assert:
-            file: assertions/class-a-not-default-pending.yaml
+            file: assertions/class-a-not-default-unseen.yaml
         - script:
             content: ./scripts/report-provider-ready.sh e2e-class-a 2 True Verified
         - assert:
-            file: assertions/class-a-not-default-ready.yaml
+            file: assertions/class-a-not-default-seen.yaml

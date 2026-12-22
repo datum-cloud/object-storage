@@ -97,9 +97,10 @@ itself is down, projects that already use Object Storage are affected too.
 2. If `Ready` is missing, or its `Observed Generation` is lower than the
    class's `Generation`, this service's controller isn't updating it. Check the
    `object-storage-manager` pods and logs, as in `ObjectStorageManagerDown`.
-3. If the reason is `Pending`, the provider hasn't reported on the current
-   version of the class. Check that the controller named in `spec.provider` is
-   running, then read its logs.
+3. If the reason is `Pending`, the provider has never reported on the class.
+   Check that the controller named in `spec.provider` is running, then read its
+   logs. If `ProviderReady` is there anyway, this service's controller isn't
+   keeping up: follow step 2.
 4. For any other reason, the provider reported the problem itself. Its message
    says what to fix, such as rejected credentials in the resource that
    `spec.parametersRef` points at.

@@ -8,6 +8,9 @@ spec:
 status:
   observedGeneration: 2
   (conditions[?type == 'Ready']):
-    - status: "False"
-      reason: Pending
+    - status: "True"
+      reason: Ready
+      observedGeneration: 2
+  (conditions[?type == 'ProviderReady']):
+    - status: "True"
       observedGeneration: 2

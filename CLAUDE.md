@@ -58,9 +58,11 @@ When a provider controller reports on a resource, use two conditions with one wr
 
 | `ProviderReady` | `Ready` |
 |---|---|
-| Missing, or for an older generation | `False`, reason `Pending` |
+| Missing | `False`, reason `Pending` |
 | `False` or `Unknown` | `False`, with the provider's reason |
-| `True` for the current generation | `True`, reason `Ready` |
+| `True` | `True`, reason `Ready` |
+
+This ignores the generation of `ProviderReady`, which is right only while nothing the provider acts on can change, as in `ObjectStorageClass`. If the spec has an editable field that the provider acts on, treat a `ProviderReady` for an older generation as missing. Otherwise `Ready` would describe the old spec.
 
 Copy the provider's message only on resources customers can't read. Export condition types and reasons as constants from the API package.
 

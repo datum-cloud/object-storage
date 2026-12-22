@@ -62,8 +62,10 @@ func (r *ObjectStorageClassReconciler) Reconcile(ctx context.Context, req reconc
 	return ctrl.Result{}, nil
 }
 
-// objectStorageClassReady computes the Ready condition of a class. It is True
-// only when ProviderReady is True for the current generation.
+// objectStorageClassReady computes the Ready condition of a class from
+// ProviderReady, whatever generation the provider wrote it for. The only field
+// that can change is default, which the provider doesn't act on, so its last
+// result still holds. Compare the generations here if that stops being true.
 func objectStorageClassReady(class *objectstoragev1alpha1.ObjectStorageClass) metav1.Condition {
 	ready := metav1.Condition{
 		Type:               objectstoragev1alpha1.ObjectStorageClassReady,
@@ -74,9 +76,9 @@ func objectStorageClassReady(class *objectstoragev1alpha1.ObjectStorageClass) me
 
 	provider := apimeta.FindStatusCondition(class.Status.Conditions, objectstoragev1alpha1.ObjectStorageClassProviderReady)
 	switch {
-	case provider == nil || provider.ObservedGeneration != class.Generation:
+	case provider == nil:
 		ready.Reason = objectstoragev1alpha1.ObjectStorageClassReasonPending
-		ready.Message = fmt.Sprintf("Waiting for provider %q to report on generation %d.", class.Spec.Provider, class.Generation)
+		ready.Message = fmt.Sprintf("Waiting for provider %q to report.", class.Spec.Provider)
 	case provider.Status == metav1.ConditionTrue:
 		ready.Status = metav1.ConditionTrue
 		ready.Reason = objectstoragev1alpha1.ObjectStorageClassReasonReady
