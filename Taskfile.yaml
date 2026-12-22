@@ -278,6 +278,20 @@ tasks:
         echo "object-storage successfully deployed in dev mode!"
         echo "----------------------------------------------------------------------"
 
+  dev:service-catalog:
+    desc: Install the service catalog in the dev cluster, for the service-enablement e2e suite
+    silent: true
+    cmds:
+      - |
+        set -e
+        echo "Installing the service catalog..."
+        # Server-side, because its CRDs are too large for the annotation that a
+        # client-side apply adds.
+        task test-infra:kubectl -- apply --server-side -k hack/service-catalog
+        task test-infra:kubectl -- wait --for=condition=ready certificate/services-serving-cert -n services-system --timeout=120s
+        task test-infra:kubectl -- rollout status -n services-system deployment/services-controller-manager --timeout=300s
+        echo "Service catalog installed!"
+
   dev:redeploy:
     desc: Quick rebuild and redeploy for dev environment
     deps:

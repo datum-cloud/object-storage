@@ -1,0 +1,5 @@
+apiVersion: services.miloapis.com/v1alpha1
+kind: ServiceEntitlement
+metadata:
+  name: objectstorage-datumapis-com
+  (deletionTimestamp != null): true

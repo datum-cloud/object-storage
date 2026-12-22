@@ -1,0 +1,115 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: service-enablement
+spec:
+  description: |
+    Tests turning Object Storage on and off with the real service catalog and
+    the catalog entry in config/components/service-catalog:
+    - Publishing the entry creates no ObjectStore.
+    - Without a default class, the entitlement reports that setup failed. It
+      recovers by itself when there is one.
+    - The ObjectStore gets the default class, and setup completes before the
+      provider reports.
+    - Turning the service off deletes the ObjectStore, and finishes only when
+      the provider lets go.
+
+    Needs `task dev:service-catalog`. The catalog treats this one cluster as
+    every project, so this doesn't show that other projects are unaffected, or
+    what deleting a project does. No provider controller runs here, so a script
+    sets its finalizers.
+
+  # The default class and the ObjectStore are shared by the whole cluster.
+  concurrent: false
+
+  steps:
+    - name: publish-the-entry
+      description: The catalog accepts the entry, and nothing is created yet.
+      try:
+        - script:
+            # The catalog may take a moment to see the Service that the
+            # ServiceConfiguration refers to.
+            timeout: 30s
+            content: |
+              until kubectl apply -k ../../../config/components/service-catalog; do sleep 1; done
+        - create:
+            file: resources/project.yaml
+        - assert:
+            file: assertions/configuration-ready.yaml
+        - error:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: ObjectStore
+              metadata:
+                name: default
+      cleanup:
+        - script:
+            timeout: 60s
+            # The catalog can't finish deleting a ServiceConfiguration whose
+            # Service is gone, so the order matters.
+            content: |
+              kubectl delete serviceconfiguration objectstorage-datumapis-com --ignore-not-found --timeout=25s
+              kubectl delete services.services.miloapis.com objectstorage-datumapis-com --ignore-not-found --timeout=25s
+
+    - name: turn-on-without-a-default-class
+      description: The entitlement is active, but reports that setup failed.
+      try:
+        - create:
+            file: resources/class.yaml
+        - create:
+            file: resources/entitlement.yaml
+        - assert:
+            file: assertions/entitlement-failed.yaml
+
+    - name: recover-with-a-default-class
+      description: |
+        The ObjectStore is created with the default class. Setup completes while
+        the ObjectStore still waits for its provider.
+      try:
+        - patch:
+            file: resources/patch-class-default.yaml
+        - assert:
+            file: assertions/entitlement-installed.yaml
+        - assert:
+            file: assertions/store-pending.yaml
+
+    - name: turn-off-while-the-provider-holds
+      description: The ObjectStore is being deleted, and the entitlement waits for the provider.
+      try:
+        - script:
+            content: ./scripts/set-provider-finalizers.sh add
+        - script:
+            content: kubectl delete serviceentitlement objectstorage-datumapis-com --wait=false
+        - assert:
+            file: assertions/store-deleting.yaml
+        - assert:
+            file: assertions/consumer-deleting.yaml
+        - script:
+            # Longer than the catalog's 10s check, so an entitlement that
+            # doesn't wait is gone by now.
+            timeout: 30s
+            content: sleep 15
+        - assert:
+            file: assertions/entitlement-deleting.yaml
+      cleanup:
+        # Lets the cleanup finish if a step fails.
+        - script:
+            content: ./scripts/set-provider-finalizers.sh remove
+
+    - name: finish-turning-off
+      description: Once the provider lets go, everything is gone.
+      try:
+        - script:
+            content: ./scripts/set-provider-finalizers.sh remove
+        - script:
+            timeout: 60s
+            content: |
+              kubectl wait --for=delete objectstore/default serviceentitlement/objectstorage-datumapis-com --timeout=50s
+        - error:
+            resource:
+              apiVersion: services.miloapis.com/v1alpha1
+              kind: ServiceConsumer
+              spec:
+                serviceRef:
+                  name: objectstorage-datumapis-com

@@ -81,6 +81,9 @@ type ObjectStoreStatus struct {
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 }
 
+// The prune annotation below makes Flux keep the CRD if it disappears from Git.
+// Deleting the CRD would delete every project's ObjectStore, and its data.
+
 // ObjectStore is the one storage account a project has at the storage provider.
 // The service catalog creates it when the project turns on Object Storage.
 // Deleting it makes the provider delete everything in the account. Only staff
@@ -94,6 +97,7 @@ type ObjectStoreStatus struct {
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].status`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 // +kubebuilder:metadata:annotations="discovery.miloapis.com/parent-contexts=Project"
+// +kubebuilder:metadata:annotations="kustomize.toolkit.fluxcd.io/prune=disabled"
 type ObjectStore struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

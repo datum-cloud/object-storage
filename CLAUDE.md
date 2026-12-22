@@ -19,13 +19,16 @@ internal/webhook/       # admission webhooks, per API group
 internal/validation/    # admission validation rules, per API group
 test/e2e/               # chainsaw e2e tests, one folder per suite
 test/alerts/            # promtool unit tests for the alert rules
+test/servicecatalog/    # checks that the service catalog entry keeps projects' data
 internal/config/        # operator configuration (ObjectStorageOperator)
 internal/projects/      # connections to project control planes, and checks across all projects
 config/base/            # CRDs and manager
 config/resources-metrics/ # resource fields exported as metrics, for alerts
 config/components/      # namespace, RBAC, leader election, activity policies, monitoring
+config/components/service-catalog/ # Object Storage's entry in the service catalog, not in the dev overlay
 config/overlays/dev/    # kind development overlay
 hack/                   # boilerplate and generation helpers
+hack/service-catalog/   # the service catalog for the e2e cluster
 docs/runbooks/          # what to check when an alert fires
 ```
 
@@ -57,6 +60,14 @@ Rules that follow from this:
 - **There is no list across projects.** `projects.ClassUsage` reads each project live, and treats one it can't read as an error, not as empty.
 - Mark the type with `parent-contexts=Project`.
 - Test Milo mode as in `internal/projects/milo_test.go`, with a separate API server for the platform and for each project.
+
+## Service catalog entry
+
+`config/components/service-catalog` makes the service catalog create an `ObjectStore` in each project that turns on Object Storage. **Edits to it can delete every project's data**, for example changing `phase` or `enablementPolicy.mode`, or renaming the `object-store` resource. Read "What deletes object stores" in `docs/object-stores.md` first.
+
+- `test/servicecatalog` fails on these edits. Don't change it to make CI pass, unless the user is retiring the service on purpose.
+- Keep the `kustomize.toolkit.fluxcd.io/prune: disabled` annotation on both objects and on the `ObjectStore` CRD.
+- The versions in `hack/service-catalog/kustomization.yaml` must change together, and match the service catalog that production runs.
 
 ## Activity policies
 
@@ -112,6 +123,7 @@ kustomize build config/overlays/dev
 
 # End to end, against the test-infra kind cluster (the user creates it with task dev:setup)
 task dev:deploy
+task dev:service-catalog    # needed by the service-enablement suite
 task test:e2e -- <suite>    # a folder under test/e2e; omit to run all
 ```
 
