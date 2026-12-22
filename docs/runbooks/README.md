@@ -112,6 +112,36 @@ This alert stays quiet when:
 
 - The provider controller stops after reporting ready: `ProviderReady` stays
   `True`.
-- No class is the default. Check with `kubectl get objectstorageclasses`.
+- No class is the default. `ObjectStorageNoDefaultClass` covers that.
 - The `custom-resources-state-metrics` exporter in the control plane is down,
   because the alert reads the class through it.
+
+## ObjectStorageNoDefaultClass
+
+Severity critical: it pages on-call in production.
+
+No `ObjectStorageClass` has been the default for 5 minutes, so projects can't
+turn on Object Storage. Projects that already use it keep their class and aren't
+affected.
+
+1. List the classes in the platform control plane:
+   `kubectl get objectstorageclasses`. Also check whether someone is switching
+   the default right now, because a switch has no default between its two steps.
+2. If the class that should be the default is there and `Ready`, make it the
+   default in `infra`, where classes are deployed from. If on-call can't wait
+   for a merge, set it directly, then make the same change in `infra` so that
+   Flux doesn't undo it:
+   `kubectl patch objectstorageclass <name> --type=merge -p '{"spec":{"default":true}}'`
+3. If the class was deleted, create it again from its last version in `infra`,
+   with the same name, `provider` and `parametersRef`. The name matters:
+   a project's `ObjectStore` finds its class by name.
+4. Check that one class is the default and `Ready`. If it isn't ready, follow
+   `ObjectStorageDefaultClassNotReady`.
+
+This alert stays quiet when:
+
+- No class was ever added to the environment.
+- No class has existed for 30 days. The alert then stops on its own, even
+  though the problem is still there.
+- The `custom-resources-state-metrics` exporter in the control plane is down,
+  because the alert reads the classes through it.

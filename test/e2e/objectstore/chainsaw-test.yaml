@@ -1,0 +1,118 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: objectstore
+spec:
+  description: |
+    Tests the ObjectStore schema, webhooks, and controller, and the check that
+    keeps a class while it is in use:
+    - Without a default class, an ObjectStore is rejected.
+    - The default class is filled in and can't be changed.
+    - Applying the original request again is safe after a default switch.
+    - Only one ObjectStore can exist.
+    - Ready follows ProviderReady, and is False during the deletion.
+    - A class can't be deleted until the ObjectStore that uses it is gone.
+
+    No provider controller runs here, so scripts write ProviderReady and the
+    finalizer. The default class is cluster-wide, so this suite needs a cluster
+    without one.
+
+  # The default class affects every other suite that uses classes.
+  concurrent: false
+
+  steps:
+    - name: reject-without-default
+      description: An ObjectStore can't be created while there is no default class.
+      try:
+        - create:
+            file: resources/store.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'there is no default storage class')): true
+
+    - name: fill-in-the-default
+      description: The ObjectStore gets the default class and waits for the provider.
+      try:
+        - create:
+            file: resources/class-a-default.yaml
+        - create:
+            file: resources/class-b.yaml
+        - create:
+            file: resources/store.yaml
+        - assert:
+            file: assertions/store-pending.yaml
+
+    - name: reject-second-store
+      description: Any name other than default is rejected.
+      try:
+        - create:
+            file: resources/store-other-name.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'it must be named default')): true
+
+    - name: reject-class-change
+      description: The class can't be changed.
+      try:
+        - patch:
+            file: resources/patch-store-class.yaml
+            expect:
+              - check:
+                  ($error != null): true
+                  (contains($error, 'be changed after the ObjectStore is created')): true
+
+    - name: repeat-the-request
+      description: The original request keeps the class without a default, and with another one.
+      try:
+        - script:
+            content: ./scripts/apply-as-service-catalog.sh
+        - patch:
+            file: resources/patch-a-not-default.yaml
+        - script:
+            content: ./scripts/apply-as-service-catalog.sh
+        - patch:
+            file: resources/patch-b-default.yaml
+        - script:
+            content: ./scripts/apply-as-service-catalog.sh
+        - assert:
+            file: assertions/store-class-a.yaml
+
+    - name: follow-the-provider
+      description: Ready becomes True once the provider is ready.
+      try:
+        - script:
+            content: ./scripts/report-provider-ready.sh True Ready
+        - assert:
+            file: assertions/store-ready.yaml
+
+    - name: keep-the-class-while-deleting
+      description: While the provider holds the deletion, Ready is False and the class can't be deleted.
+      try:
+        - script:
+            content: ./scripts/set-finalizers.sh '["example.objectstorage.datumapis.com/e2e"]'
+        - script:
+            content: kubectl delete objectstore default --wait=false
+        - assert:
+            file: assertions/store-deleting.yaml
+        - script:
+            content: kubectl delete objectstorageclass e2e-store-class-a
+            check:
+              ($error != null): true
+              (contains($stderr, 'ObjectStorageClass "e2e-store-class-a" is used by the ObjectStore in this cluster')): true
+      cleanup:
+        # Lets the cleanup finish if a step above fails.
+        - script:
+            content: ./scripts/set-finalizers.sh null || true
+
+    - name: delete-the-unused-class
+      description: Once the ObjectStore is gone, its class can be deleted.
+      try:
+        - script:
+            content: ./scripts/set-finalizers.sh null
+        - script:
+            content: kubectl wait --for=delete objectstore/default --timeout=30s
+        - script:
+            content: kubectl delete objectstorageclass e2e-store-class-a --timeout=30s

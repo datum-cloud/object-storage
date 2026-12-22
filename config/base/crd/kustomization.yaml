@@ -3,3 +3,4 @@
 resources:
 - bases/example.miloapis.com_resources.yaml
 - bases/objectstorage.datumapis.com_objectstorageclasses.yaml
+- bases/objectstorage.datumapis.com_objectstores.yaml

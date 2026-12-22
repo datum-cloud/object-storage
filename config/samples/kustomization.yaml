@@ -1,3 +1,4 @@
 resources:
 - example_v1alpha1_resource.yaml
 - objectstorage_v1alpha1_objectstorageclass.yaml
+- objectstorage_v1alpha1_objectstore.yaml

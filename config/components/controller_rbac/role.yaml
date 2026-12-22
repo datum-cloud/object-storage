@@ -49,6 +49,7 @@ rules:
   - objectstorage.datumapis.com
   resources:
   - objectstorageclasses
+  - objectstores
   verbs:
   - get
   - list
@@ -57,5 +58,14 @@ rules:
   - objectstorage.datumapis.com
   resources:
   - objectstorageclasses/status
+  - objectstores/status
   verbs:
   - update
+- apiGroups:
+  - resourcemanager.miloapis.com
+  resources:
+  - projects
+  verbs:
+  - get
+  - list
+  - watch

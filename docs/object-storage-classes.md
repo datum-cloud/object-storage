@@ -60,7 +60,7 @@ Only one class can be the default, so switching takes two steps. If classes are 
    kubectl get objectstorageclasses
    ```
 
-The switch takes effect as soon as each change is saved, even if a provider controller is down. It doesn't change `Ready` on either class. Between steps 2 and 3 there is no default, so projects can't turn on Object Storage. Keep that gap short.
+The switch takes effect as soon as each change is saved, even if a provider controller is down. It doesn't change `Ready` on either class. Between steps 2 and 3 there is no default, so projects can't turn on Object Storage. Keep that gap short: after 5 minutes, the [`ObjectStorageNoDefaultClass`](runbooks/README.md#objectstoragenodefaultclass) alert pages on-call.
 
 **Projects that already use Object Storage keep their class.** Keep the old class and its provider controller for as long as any project uses them.
 
@@ -80,3 +80,23 @@ If they never match, check that the provider controller is running and that it s
 To change provider settings, edit the configuration resource that `parametersRef` points at.
 
 `provider` and `parametersRef` can't be changed, because projects depend on them. To use different ones, create a new class and switch the default to it. If a class was created with the wrong `provider` and no project uses it, delete it and create it again.
+
+## Delete a class
+
+A class can be deleted only when no project uses it. The default class follows the same rule, so switch the default first, or projects can't turn on Object Storage.
+
+```sh
+kubectl delete objectstorageclass example
+```
+
+Object Storage checks every project before it allows the deletion. If it refuses, the class isn't changed, and the message says why:
+
+| Message | What to do |
+| --- | --- |
+| `ObjectStorageClass "example" is used by project "my-project"` | Keep the class. The message names one project, but others may use it too. |
+| `can't confirm that no project uses ObjectStorageClass "example": 1 of 40 projects couldn't be read, such as "my-project"` | Find out why that project's control plane doesn't answer, then try again. |
+| `can't confirm that no project uses ObjectStorageClass "example": the check didn't finish within 25s` | Try again. If it keeps happening, check whether Milo is slow. |
+
+A project uses its class until its `ObjectStore` is gone, which includes the time the provider needs to delete the project's data. See [Object stores](object-stores.md).
+
+**Removing a class from `infra` deletes it too.** While a project uses the class, Flux can't delete it, and its Kustomization fails with the message above. Put the class back in `infra` to fix it.

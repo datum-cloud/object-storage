@@ -33,6 +33,14 @@ func newClass(name string, isDefault bool) *objectstoragev1alpha1.ObjectStorageC
 	}
 }
 
+// classUsage is a ClassUsage with a fixed answer.
+type classUsage struct {
+	user string
+	err  error
+}
+
+func (u classUsage) FindUser(context.Context, string) (string, error) { return u.user, u.err }
+
 // newWebhook returns a webhook that sees the given classes, and a counter of
 // its list calls. Every list fails with listErr when it is set.
 func newWebhook(t *testing.T, listErr error, existing ...client.Object) (*objectStorageClassWebhook, *int) {
@@ -52,7 +60,7 @@ func newWebhook(t *testing.T, listErr error, existing ...client.Object) (*object
 				return c.List(ctx, list, opts...)
 			},
 		}).Build()
-	return &objectStorageClassWebhook{reader: reader}, &lists
+	return &objectStorageClassWebhook{reader: reader, usage: classUsage{}}, &lists
 }
 
 func TestObjectStorageClassRejectsSecondDefault(t *testing.T) {
@@ -131,6 +139,44 @@ func TestObjectStorageClassListsOnlyWhenNeeded(t *testing.T) {
 			}
 			if *lists != tt.lists {
 				t.Fatalf("listed classes %d times, want %d", *lists, tt.lists)
+			}
+		})
+	}
+}
+
+func TestObjectStorageClassDelete(t *testing.T) {
+	tests := []struct {
+		name    string
+		usage   classUsage
+		is      func(error) bool
+		message string
+	}{
+		{name: "not used"},
+		{
+			name: "used", usage: classUsage{user: `project "a"`}, is: apierrors.IsInvalid,
+			message: `ObjectStorageClass "b" is used by project "a"; a class can't be deleted while a project uses it`,
+		},
+		{
+			name: "can't be sure", usage: classUsage{err: errors.New(`1 of 2 projects couldn't be read, such as "a"`)}, is: apierrors.IsInternalError,
+			message: `can't confirm that no project uses ObjectStorageClass "b": 1 of 2 projects couldn't be read, such as "a"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			webhook, _ := newWebhook(t, nil)
+			webhook.usage = tt.usage
+			// The default class follows the same rule as any other.
+			for _, isDefault := range []bool{false, true} {
+				_, err := webhook.ValidateDelete(context.Background(), newClass("b", isDefault))
+				if tt.is == nil {
+					if err != nil {
+						t.Errorf("default %t: unexpected error: %v", isDefault, err)
+					}
+					continue
+				}
+				if !tt.is(err) || !strings.Contains(err.Error(), tt.message) {
+					t.Errorf("default %t: error = %v, want one with %q", isDefault, err, tt.message)
+				}
 			}
 		})
 	}
