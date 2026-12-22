@@ -96,9 +96,11 @@ This matches what #9 plans for `ObjectStore`. The API package exports both condi
 | `ProviderReady` | `Ready` | Reason and message |
 |---|---|---|
 | Missing | `False` | `Pending` |
-| For an older generation | `False` | `Pending` |
-| `False` or `Unknown`, current generation | `False` | Copied from `ProviderReady` |
-| `True`, current generation | `True` | `Ready` |
+| `False` or `Unknown` | `False` | Copied from `ProviderReady` |
+| `True` | `True` | `Ready` |
+
+- The generation of `ProviderReady` doesn't matter. `default` is the only field that can change, and the provider doesn't act on it, so a result for an older generation is still correct. Requiring the current generation would make a working class `Pending` after every switch, page on-call if the provider is slow, and give new projects a class that isn't ready.
+- If an editable field that the provider acts on is ever added, `Ready` must compare the generations again.
 
 - The computation is a function with no API client, so a table-driven test covers every row.
 - The controller must react to status changes, because `ProviderReady` lives there. It can't use a predicate that only passes generation changes.
@@ -108,7 +110,7 @@ This matches what #9 plans for `ObjectStore`. The API package exports both condi
 
 ### 9. The default never waits for readiness
 
-Only this service uses `spec.default`, when #9 injects a class. The provider doesn't act on it. So a switch takes effect once it's stored, even if the provider is down, and the conditions only confirm that the provider has seen it. A class that is no longer the default keeps serving its projects.
+Only this service uses `spec.default`, when #9 injects a class. The provider doesn't act on it. So a switch takes effect once it's stored, even if the provider is down, and `Ready` doesn't change. Operators who want to know that the provider has seen it compare the `observedGeneration` of `ProviderReady` with the class's `generation`. A class that is no longer the default keeps serving its projects.
 
 ### 10. Name the webhook for the pending alert rule
 
@@ -143,7 +145,7 @@ unless
 ```
 
 - **`unless` covers missing data.** A class with no status has no condition metric, so nothing cancels the alert.
-- **Comparing generations catches an old `Ready`.** If the controller stops, a `True` from before the last change doesn't count.
+- **Comparing generations catches a stopped controller.** Both values are about this service, not the provider: `status.observedGeneration` falls behind only when our controller hasn't processed the last change. A slow provider doesn't affect it.
 - **It works while the manager is down**, because the collector reads the class from Milo.
 - **`resource_name` is the class name.** The collector's scrape config renames the `name` label to it.
 - **No `namespace` label.** Classes are cluster-scoped, and the scrape config drops the collector's own namespace.
@@ -153,15 +155,14 @@ Alternative considered: a gauge set by the controller, as billing does for `bill
 ## Risks / Trade-offs
 
 - **[Two simultaneous writes can create two defaults or two classes with the same reference]** Neither request sees the other. → Classes stay editable (decision 6), so an operator can fix the default or delete the duplicate. #9 should choose the first default by name when it finds more than one, as billing does.
-- **[`Ready` is briefly `False` after every change to `spec.default`]** The provider hasn't seen the new generation yet. → That's how the change is confirmed. #9 must not make existing `ObjectStore`s depend on the class's `Ready`, or switching the default would mark every project's storage as not ready.
 - **[Simultaneous status writes cause conflicts]** They appear as occasional reconcile errors in the logs. → Each retry reads fresh data, and classes rarely change.
-- **[A provider that doesn't set `observedGeneration` never becomes ready]** Its condition always looks out of date. → Document this in the comment on the constant and in the operator guide.
+- **[A provider that doesn't set `observedGeneration` can't confirm a switch]** The class still becomes ready, but nobody can tell which version the provider saw. → Require it in the comment on the constant and in the operator guide.
 - **[No default exists while switching]** New `ObjectStore`s are rejected until the new default is set. → Projects that already have one aren't affected, and the operator guide keeps the gap short. #10 should confirm that the service catalog retries a rejected create.
 - **[Switching in a single merge can fail]** The new class may be checked while the old one is still the default. → The operator guide uses two merges.
 - **[The alert misses a provider controller that crashes after reporting ready]** `ProviderReady` stays `True`, so the class still looks ready. → The provider repo needs its own alert for its controller being down.
 - **[The alert depends on the shared collector]** If the collector is down, or `infra` hasn't deployed the configuration, there are no metrics and the alert stays quiet. → Deploy the configuration before the first class, and check that its metrics arrive.
-- **[The alert doesn't cover having no default class]** New projects can't get storage then either, but alerting on it would page in every environment until its first class is added. → The operator guide has operators check the default after a switch.
-- **[A class in use can be deleted]** `ObjectStore`s live in project control planes, so this webhook can't cheaply find them. → The provider controller should hold a finalizer on classes in use. Track this in the provider repo.
+- **[The alert doesn't cover having no default class]** New projects can't get storage then either, but alerting on it would page in every environment until its first class is added. This includes deleting the only class, which removes its metrics. → No project can use a class before #9, so the alert belongs there. Until then, the operator guide has operators check the default after a switch.
+- **[A class in use can be deleted]** `ObjectStore`s live in project control planes, so this webhook can't cheaply find them. → No project can use a class before #9, so #9 must add the guard. One option is a finalizer that the provider controller holds while the class is in use.
 - **[Hiding the type isn't access control]** Milo's annotation only filters discovery, and a request that knows the type is still served. → IAM (#16) must give customers no permission on classes.
 
 ## Migration Plan

@@ -125,23 +125,23 @@ The system SHALL let the provider controller report through a `ProviderReady` st
 - **THEN** the condition is stored, and `spec` and the `Ready` condition's ownership are unchanged
 
 ### Requirement: Ready follows the provider
-The system SHALL set the `Ready` condition on every class. It MUST be `True` only when `ProviderReady` is `True` for the class's current generation, and `False` otherwise. `Ready` MUST carry the generation it was evaluated for.
+The system SHALL set the `Ready` condition on every class. It MUST be `True` when `ProviderReady` is `True`, whatever generation `ProviderReady` was written for, and `False` otherwise. `Ready` MUST carry the class's generation at the time the system evaluated it.
 
 #### Scenario: No provider has responded
 - **WHEN** a class is created and has no `ProviderReady` condition
 - **THEN** `Ready` is `False` with reason `Pending`
 
 #### Scenario: Provider is ready
-- **WHEN** `ProviderReady` is `True` for the current generation
-- **THEN** `Ready` becomes `True` for that generation
+- **WHEN** the provider sets `ProviderReady` to `True`
+- **THEN** `Ready` becomes `True` for the class's current generation
 
 #### Scenario: Provider is not ready
-- **WHEN** `ProviderReady` is `False` or `Unknown` for the current generation
+- **WHEN** `ProviderReady` is `False` or `Unknown`
 - **THEN** `Ready` is `False` with the reason and message from `ProviderReady`
 
-#### Scenario: Provider result is out of date
-- **WHEN** `ProviderReady` is `True` for an older generation than the class's current one
-- **THEN** `Ready` is `False` with reason `Pending`
+#### Scenario: Default changes on a ready class
+- **WHEN** a ready class has `spec.default` changed and the provider hasn't reported again
+- **THEN** `Ready` stays `True` and carries the new generation
 
 #### Scenario: Provider stops being ready
 - **WHEN** `Ready` is `True` and the provider changes `ProviderReady` to `False`
@@ -152,11 +152,11 @@ The system SHALL set the `Ready` condition on every class. It MUST be `True` onl
 - **THEN** the provider's change is kept and `Ready` ends up matching it
 
 ### Requirement: Default changes can be confirmed
-The system SHALL make a change to `spec.default` start a new generation, so operators can confirm that the provider has seen it. The change is confirmed when `Ready` is `True` and its `observedGeneration` equals `metadata.generation`.
+The system SHALL make a change to `spec.default` start a new generation, so operators can confirm that the provider has seen it. The provider has seen the change when the `observedGeneration` of `ProviderReady` equals `metadata.generation`.
 
 #### Scenario: Class stops being the default
 - **WHEN** a ready class has `spec.default` changed from `true` to `false`
-- **THEN** `Ready` is `False` with reason `Pending` until the provider reports `ProviderReady` for the new generation, and is then `True`
+- **THEN** `ProviderReady` carries the older generation until the provider reports again, and then carries the new one
 
 ### Requirement: Default changes don't wait for the provider
 The system SHALL apply a change to `spec.default` as soon as it's stored, whatever the class's conditions say.
@@ -182,6 +182,10 @@ The system SHALL raise a critical alert when the default class hasn't been ready
 
 #### Scenario: Class recovers in time
 - **WHEN** a default class isn't ready for less than 5 minutes and then becomes ready
+- **THEN** the alert doesn't fire
+
+#### Scenario: Default is switched to a ready class
+- **WHEN** a ready class becomes the default and its provider takes more than 5 minutes to report again
 - **THEN** the alert doesn't fire
 
 #### Scenario: Class isn't the default

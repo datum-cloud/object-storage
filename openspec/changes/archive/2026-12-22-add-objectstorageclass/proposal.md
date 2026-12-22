@@ -12,7 +12,7 @@ Implements [#8](https://github.com/datum-cloud/object-storage/issues/8).
 - Make `provider` and `parametersRef` immutable.
 - Mark the default class with the field `spec.default`, and reject a second default at admission.
 - Reject a class that points at the same configuration as an existing one.
-- Add two status conditions with one owner each: `ProviderReady`, written by the provider controller, and `Ready`, written by a new controller in this repo. `Ready` is `True` only while the provider is ready for the current version of the class.
+- Add two status conditions with one owner each: `ProviderReady`, written by the provider controller, and `Ready`, written by a new controller in this repo. `Ready` is `True` while the provider is ready, and switching the default doesn't change it.
 - Publish the condition types and reasons as constants.
 - Show the provider, default and readiness when listing classes.
 - Page on-call when the default class hasn't been ready for 5 minutes, because new projects then can't get storage. This adds a critical alert, a runbook section, and the `kube-state-metrics` configuration the alert reads. It needs no Go code.
@@ -33,7 +33,7 @@ Out of scope:
 - The provider controller and its configuration resource.
 - Injecting the default class into `ObjectStore` (#9).
 - IAM roles and protected resources (#16).
-- Protecting a class that is in use from deletion, which belongs to the provider controller.
+- Protecting a class that is in use from deletion, and alerting when no class is the default. Both belong with #9, because no project can use a class before it.
 - Deploying a class to staging or production, which happens in the `infra` repo.
 
 ## Capabilities
