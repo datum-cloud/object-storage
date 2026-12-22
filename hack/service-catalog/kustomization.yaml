@@ -5,6 +5,9 @@
 # Both catalog versions must be the same, and should match the one production
 # runs. The billing version is the one in that release's go.mod. The overlay
 # leaves out these billing types, and the operator doesn't start without them.
+#
+# Renovate offers updates to all of them as one group, but can't check any of
+# this.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
