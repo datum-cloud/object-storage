@@ -11,7 +11,7 @@ jobs:
       id-token: write
       contents: read
       packages: write
-    uses: datum-cloud/actions/.github/workflows/publish-docker.yaml@v1.28.0
+    uses: datum-cloud/actions/.github/workflows/publish-docker.yaml@v1.35.0
     with:
       image-name: object-storage
       registry-organization: datum-cloud
@@ -24,7 +24,7 @@ jobs:
       id-token: write
       contents: read
       packages: write
-    uses: datum-cloud/actions/.github/workflows/publish-kustomize-bundle.yaml@v1.28.0
+    uses: datum-cloud/actions/.github/workflows/publish-kustomize-bundle.yaml@v1.35.0
     with:
       bundle-name: ghcr.io/datum-cloud/object-storage-kustomize
       bundle-path: config
