@@ -1,0 +1,11 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStorageClass
+metadata:
+  name: e2e-store-class-a
+spec:
+  provider: example
+  parametersRef:
+    group: example.objectstorage.datumapis.com
+    kind: ProviderConfig
+    name: e2e-store-class-a
+  default: true

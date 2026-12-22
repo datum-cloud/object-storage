@@ -1,0 +1,7 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStore
+metadata:
+  # A project has one ObjectStore, always with this name.
+  name: default
+# The service fills in the default ObjectStorageClass.
+spec: {}

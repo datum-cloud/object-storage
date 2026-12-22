@@ -28,6 +28,7 @@ import (
 	"go.datum.net/object-storage/internal/config"
 	examplecontroller "go.datum.net/object-storage/internal/controller/example"
 	objectstoragecontroller "go.datum.net/object-storage/internal/controller/objectstorage"
+	"go.datum.net/object-storage/internal/projects"
 	examplewebhookv1alpha1 "go.datum.net/object-storage/internal/webhook/example/v1alpha1"
 	objectstoragewebhookv1alpha1 "go.datum.net/object-storage/internal/webhook/objectstorage/v1alpha1"
 )
@@ -89,7 +90,14 @@ func newOperatorCommand(info BuildInfo) *cobra.Command {
 				return fmt.Errorf("decoding server config: %w", err)
 			}
 
-			setupLog.Info("server config loaded", "kubeconfigPath", serverConfig.KubeconfigPath)
+			if err := serverConfig.Discovery.Validate(); err != nil {
+				return fmt.Errorf("invalid server config: %w", err)
+			}
+
+			setupLog.Info("server config loaded",
+				"kubeconfigPath", serverConfig.KubeconfigPath,
+				"discoveryMode", serverConfig.Discovery.Mode,
+			)
 
 			cfg, err := serverConfig.RestConfig()
 			if err != nil {
@@ -127,6 +135,17 @@ func newOperatorCommand(info BuildInfo) *cobra.Command {
 				return fmt.Errorf("starting manager: %w", err)
 			}
 
+			// Wraps mgr, so starting it starts everything registered on mgr too.
+			projectMgr, err := projects.NewManager(mgr, serverConfig.Discovery.Mode)
+			if err != nil {
+				return fmt.Errorf("creating project manager: %w", err)
+			}
+
+			classUsage, err := projects.NewClassUsage(mgr, serverConfig.Discovery.Mode)
+			if err != nil {
+				return fmt.Errorf("creating class usage check: %w", err)
+			}
+
 			if err = (&examplecontroller.ResourceReconciler{}).SetupWithManager(mgr); err != nil {
 				return fmt.Errorf("creating example Resource controller: %w", err)
 			}
@@ -139,8 +158,16 @@ func newOperatorCommand(info BuildInfo) *cobra.Command {
 				return fmt.Errorf("creating ObjectStorageClass controller: %w", err)
 			}
 
-			if err = objectstoragewebhookv1alpha1.SetupObjectStorageClassWebhookWithManager(mgr); err != nil {
+			if err = objectstoragewebhookv1alpha1.SetupObjectStorageClassWebhookWithManager(mgr, classUsage); err != nil {
 				return fmt.Errorf("creating ObjectStorageClass webhook: %w", err)
+			}
+
+			if err = (&objectstoragecontroller.ObjectStoreReconciler{}).SetupWithManager(projectMgr); err != nil {
+				return fmt.Errorf("creating ObjectStore controller: %w", err)
+			}
+
+			if err = objectstoragewebhookv1alpha1.SetupObjectStoreWebhookWithManager(mgr); err != nil {
+				return fmt.Errorf("creating ObjectStore webhook: %w", err)
 			}
 
 			if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
@@ -151,7 +178,7 @@ func newOperatorCommand(info BuildInfo) *cobra.Command {
 			}
 
 			setupLog.Info("starting manager")
-			if err := mgr.Start(ctx); err != nil {
+			if err := projectMgr.Start(ctx); err != nil {
 				return fmt.Errorf("running manager: %w", err)
 			}
 			return nil

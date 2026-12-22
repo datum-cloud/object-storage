@@ -42,6 +42,39 @@ type ObjectStorageOperator struct {
 	// controller falls back to in-cluster config / $KUBECONFIG via
 	// ctrl.GetConfig(), which is useful for local development.
 	KubeconfigPath string `json:"kubeconfigPath,omitempty"`
+
+	// Discovery configures how the operator finds the control planes that hold
+	// project resources, such as ObjectStores.
+	Discovery DiscoveryConfig `json:"discovery"`
+}
+
+// DiscoveryMode says where project resources live.
+type DiscoveryMode string
+
+const (
+	// DiscoveryModeSingle keeps project resources in the same cluster as
+	// everything else. It is for development and tests.
+	DiscoveryModeSingle DiscoveryMode = "single"
+
+	// DiscoveryModeMilo reads project resources from the control plane of every
+	// Milo project. Staging and production need it.
+	DiscoveryModeMilo DiscoveryMode = "milo"
+)
+
+// DiscoveryConfig configures how project control planes are found.
+type DiscoveryConfig struct {
+	// Mode is "single" or "milo". Defaults to "single".
+	Mode DiscoveryMode `json:"mode"`
+}
+
+// Validate returns an error when the mode isn't a known one.
+func (c *DiscoveryConfig) Validate() error {
+	switch c.Mode {
+	case DiscoveryModeSingle, DiscoveryModeMilo:
+		return nil
+	default:
+		return fmt.Errorf("discovery.mode is %q, but must be %q or %q", c.Mode, DiscoveryModeSingle, DiscoveryModeMilo)
+	}
 }
 
 // RestConfig returns the *rest.Config used to connect to the Milo control plane.
@@ -203,13 +236,13 @@ func SetDefaults_TLSConfig(obj *TLSConfig) {
 	}
 }
 
-// SetDefaults_ObjectStorageOperator sets defaults for ObjectStorageOperator.
-// The generated SetObjectDefaults_ObjectStorageOperator handles calling nested
-// defaults (MetricsServerConfig, WebhookServerConfig, TLSConfig), so this
-// function only sets top-level defaults.
+// SetDefaults_ObjectStorageOperator sets top-level defaults. The generated
+// SetObjectDefaults_ObjectStorageOperator calls it and the defaults of
+// MetricsServerConfig, WebhookServerConfig and TLSConfig.
 func SetDefaults_ObjectStorageOperator(obj *ObjectStorageOperator) {
-	// Top-level defaults are handled by nested SetDefaults_* functions
-	// which are called by the generated SetObjectDefaults_ObjectStorageOperator.
+	if obj.Discovery.Mode == "" {
+		obj.Discovery.Mode = DiscoveryModeSingle
+	}
 }
 
 func init() {

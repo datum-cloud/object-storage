@@ -163,3 +163,28 @@ spec:
             summary: "Object Storage's default class {{ $labels.resource_name }} isn't ready on {{ $labels.cluster }}"
             description: "ObjectStorageClass {{ $labels.resource_name }} on {{ $labels.cluster }} is the default but hasn't been ready for 5 minutes. Projects that turn on Object Storage may not get working storage, and projects that already use it may be affected too. The class's conditions say why."
             runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragedefaultclassnotready
+
+        # Without a default class, no project can turn on Object Storage. The
+        # first line looks back 30 days, so the alert also fires when the only
+        # class is deleted, and stays quiet where no class was ever added. The
+        # last line needs a metric that the same exporter reads from the same
+        # Milo API, because an exporter outage would otherwise look like a
+        # deleted class.
+        - alert: ObjectStorageNoDefaultClass
+          expr: |
+            (
+              count by (cluster) (last_over_time(milo_object_storage_classes_default[30d]))
+              unless
+              max by (cluster) (milo_object_storage_classes_default) == 1
+            )
+            and
+            count by (cluster) (milo_organizations_info)
+          for: 5m
+          labels:
+            severity: critical
+            service: control-plane
+            team: platform
+          annotations:
+            summary: "Object Storage has no default class on {{ $labels.cluster }}"
+            description: "No ObjectStorageClass on {{ $labels.cluster }} has been the default for 5 minutes, so projects can't turn on Object Storage. Projects that already use it aren't affected."
+            runbook_url: https://github.com/datum-cloud/object-storage/blob/main/docs/runbooks/README.md#objectstoragenodefaultclass

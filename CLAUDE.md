@@ -7,6 +7,7 @@ Datum Cloud object storage service. Built from [controller-template](https://git
 - **CRD-based**: kubebuilder v4 CRDs under `objectstorage.datumapis.com/v1alpha1`, served by Milo's API server.
 - **One controller manager**: `cmd/object-storage` runs the `operator` subcommand (controller-runtime). Reconcilers and admission webhooks are registered in `cmd/object-storage/cmd/operator.go`.
 - **Milo control plane aware**: the `kubeconfigPath` operator config field points the manager at Milo's API server; empty means in-cluster config.
+- **Platform and project resources**: `ObjectStorageClass` lives in the platform control plane, and `ObjectStore` in each project's. See [Project resources](#project-resources).
 
 ## Repo layout
 
@@ -19,6 +20,7 @@ internal/validation/    # admission validation rules, per API group
 test/e2e/               # chainsaw e2e tests, one folder per suite
 test/alerts/            # promtool unit tests for the alert rules
 internal/config/        # operator configuration (ObjectStorageOperator)
+internal/projects/      # connections to project control planes, and checks across all projects
 config/base/            # CRDs and manager
 config/resources-metrics/ # resource fields exported as metrics, for alerts
 config/components/      # namespace, RBAC, leader election, activity policies, monitoring
@@ -41,6 +43,21 @@ Follow the service-catalog layout. Webhooks live in `internal/webhook/<group>/v1
 
 When a rule compares with other objects, list them with the manager's `GetAPIReader()`, because the cache can be stale right after a change. If the list fails, return an internal error so the write is refused. On update, run the check only when the field it covers changes, so unrelated edits aren't blocked.
 
+## Project resources
+
+`ObjectStore` is the reference for a resource that lives in project control planes. The operator's `discovery.mode` says where those are:
+
+- **`single`** (default): everything is in one cluster. For development and tests.
+- **`milo`**: each project has its own control plane, and the manager connects to every `Ready` project. Staging and production need it.
+
+Rules that follow from this:
+
+- **Controllers** use the multi-cluster builder (`mcbuilder.ControllerManagedBy`) with the manager from `projects.NewManager`, and get the project's client with `GetCluster(ctx, req.ClusterName)`. Add the type to `PrestartInformers` in `internal/projects/manager.go`. Don't use the plain manager's client, which reads the platform.
+- **Webhooks must not depend on a connection to a project.** Only the leader connects, and a new project's first request can arrive before that. `ObjectStore`'s webhooks read only classes, through `GetAPIReader()`.
+- **There is no list across projects.** `projects.ClassUsage` reads each project live, and treats one it can't read as an error, not as empty.
+- Mark the type with `parent-contexts=Project`.
+- Test Milo mode as in `internal/projects/milo_test.go`, with a separate API server for the platform and for each project.
+
 ## Activity policies
 
 Each user-facing resource gets an `ActivityPolicy` in `config/components/activity-policies/<kind>-policy.yaml` (listed in that component's kustomization) and a `test/activity-policies/<kind>.test.yaml`. Follow the `test-policy` skill: test every rule, assert exact summaries and links, and cover no-match cases (system actors, reads, status, failed and dry-run requests). Never copy actual output into an expectation. `task test:activity-policies` runs with `--fail-on-untested --fail-on-untested-rules`. Keep `ACTIVITYTOOL_VERSION` in the Taskfile and `activitytool-version` in `.github/workflows/activity-policies.yaml` in sync.
@@ -51,7 +68,7 @@ The template's example `Resource` kind is kept as a working reference: in its ow
 
 ## Status conditions
 
-When a provider controller reports on a resource, use two conditions with one writer each. `ObjectStorageClass` is the reference (`internal/controller/objectstorage/`).
+When a provider controller reports on a resource, use two conditions with one writer each. `ObjectStorageClass` and `ObjectStore` are the references (`internal/controller/objectstorage/`), and share `readyFromProvider`.
 
 - **`ProviderReady`**: written only by the provider controller, with `observedGeneration`.
 - **`Ready`**: written only by this repo's controller, computed from `ProviderReady` by a function with no API client. This is the condition readers check.
@@ -62,7 +79,9 @@ When a provider controller reports on a resource, use two conditions with one wr
 | `False` or `Unknown` | `False`, with the provider's reason |
 | `True` | `True`, reason `Ready` |
 
-This ignores the generation of `ProviderReady`, which is right only while nothing the provider acts on can change, as in `ObjectStorageClass`. If the spec has an editable field that the provider acts on, treat a `ProviderReady` for an older generation as missing. Otherwise `Ready` would describe the old spec.
+This ignores the generation of `ProviderReady`, which is right only while nothing the provider acts on can change, as in `ObjectStorageClass` and `ObjectStore`. If the spec has an editable field that the provider acts on, treat a `ProviderReady` for an older generation as missing. Otherwise `Ready` would describe the old spec.
+
+A resource whose deletion the provider holds with a finalizer is `Ready` `False` with reason `Deleting` until it's gone, whatever `ProviderReady` says.
 
 Copy the provider's message only on resources customers can't read. Export condition types and reasons as constants from the API package.
 

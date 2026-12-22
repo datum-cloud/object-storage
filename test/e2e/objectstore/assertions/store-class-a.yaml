@@ -1,0 +1,8 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStore
+metadata:
+  name: default
+  generation: 1
+spec:
+  objectStorageClassRef:
+    name: e2e-store-class-a

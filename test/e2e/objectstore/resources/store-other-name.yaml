@@ -1,0 +1,5 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStore
+metadata:
+  name: other
+spec: {}

@@ -18,6 +18,8 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	objectstoragev1alpha1 "go.datum.net/object-storage/api/objectstorage/v1alpha1"
+	"go.datum.net/object-storage/internal/config"
+	"go.datum.net/object-storage/internal/projects"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -69,9 +71,14 @@ var _ = BeforeSuite(func() {
 	err = (&ObjectStorageClassReconciler{}).SetupWithManager(mgr)
 	Expect(err).NotTo(HaveOccurred())
 
+	projectMgr, err := projects.NewManager(mgr, config.DiscoveryModeSingle)
+	Expect(err).NotTo(HaveOccurred())
+	err = (&ObjectStoreReconciler{}).SetupWithManager(projectMgr)
+	Expect(err).NotTo(HaveOccurred())
+
 	go func() {
 		defer GinkgoRecover()
-		err = mgr.Start(ctx)
+		err := projectMgr.Start(ctx)
 		Expect(err).NotTo(HaveOccurred())
 	}()
 

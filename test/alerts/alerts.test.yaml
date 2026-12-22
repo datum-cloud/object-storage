@@ -374,3 +374,99 @@ tests:
       - expr: ALERTS{alertname="ObjectStorageDefaultClassNotReady",alertstate="firing"}
         eval_time: 11m
         exp_samples: []
+
+  # ---------------------------------------------------------------------------
+  # ObjectStorageNoDefaultClass
+  # ---------------------------------------------------------------------------
+  # "prod" has no default from the start, so the 5m `for` makes the alert fire
+  # at 5m. "staging" has a default, and "lab" never had a class.
+  - name: No default class fires after 5m, only where classes exist without a default
+    interval: 1m
+    input_series:
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="a"}'
+        values: '0x15'
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="b"}'
+        values: '0x15'
+      - series: 'milo_organizations_info{cluster="prod",resource_name="example"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_default{cluster="staging",resource_name="a"}'
+        values: '1x15'
+      - series: 'milo_object_storage_classes_default{cluster="staging",resource_name="b"}'
+        values: '0x15'
+      - series: 'milo_organizations_info{cluster="staging",resource_name="example"}'
+        values: '1x15'
+      - series: 'milo_organizations_info{cluster="lab",resource_name="example"}'
+        values: '1x15'
+    promql_expr_test:
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 4m
+        exp_samples: []
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 6m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing",cluster="prod",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 15m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing",cluster="prod",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+
+  # In "prod" the only class is deleted at 10m, so the alert fires at 15m. In
+  # "staging" the exporter stops at 10m, which takes every metric with it.
+  - name: No default class fires when the only class is deleted, not when the exporter is down
+    interval: 1m
+    input_series:
+      - series: 'milo_object_storage_classes_default{cluster="prod",resource_name="a"}'
+        values: '1x9 stale'
+      - series: 'milo_organizations_info{cluster="prod",resource_name="example"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_default{cluster="staging",resource_name="a"}'
+        values: '1x9 stale'
+      - series: 'milo_organizations_info{cluster="staging",resource_name="example"}'
+        values: '1x9 stale'
+    promql_expr_test:
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 14m
+        exp_samples: []
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 16m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing",cluster="prod",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 25m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing",cluster="prod",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+
+  # The old default is switched off at 10m in both clusters. "quick" gets the new
+  # one at 13m, short of the 5m `for`. "slow" gets it at 18m, so the alert fires
+  # at 15m and resolves at 18m.
+  - name: No default class stays quiet during a switch shorter than 5m
+    interval: 1m
+    input_series:
+      - series: 'milo_object_storage_classes_default{cluster="quick",resource_name="old"}'
+        values: '1x9 0x15'
+      - series: 'milo_object_storage_classes_default{cluster="quick",resource_name="new"}'
+        values: '0x12 1x12'
+      - series: 'milo_organizations_info{cluster="quick",resource_name="example"}'
+        values: '1x25'
+      - series: 'milo_object_storage_classes_default{cluster="slow",resource_name="old"}'
+        values: '1x9 0x15'
+      - series: 'milo_object_storage_classes_default{cluster="slow",resource_name="new"}'
+        values: '0x17 1x7'
+      - series: 'milo_organizations_info{cluster="slow",resource_name="example"}'
+        values: '1x25'
+    promql_expr_test:
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 14m
+        exp_samples: []
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 16m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing",cluster="slow",severity="critical",service="control-plane",team="platform"}'
+            value: 1
+      - expr: ALERTS{alertname="ObjectStorageNoDefaultClass",alertstate="firing"}
+        eval_time: 19m
+        exp_samples: []

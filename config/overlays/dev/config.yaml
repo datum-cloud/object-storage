@@ -5,6 +5,13 @@ metricsServer:
 # Serves the admission webhooks with the cert-manager certificate mounted at
 # /tmp/k8s-webhook-server/serving-certs.
 webhookServer: {}
+# Where project resources, such as ObjectStores, live:
+# - single (default): in the same cluster as everything else. For development
+#   and tests.
+# - milo: in the control plane of each Milo project. Staging and production need
+#   it.
+discovery:
+  mode: single
 # Uncomment and set kubeconfigPath to point at Milo's control plane API server
 # when running against a remote cluster.
 # kubeconfigPath: /etc/milo/kubeconfig

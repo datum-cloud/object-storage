@@ -42,6 +42,18 @@ func ObjectStorageClassBecomesDefault(oldClass, newClass *objectstoragev1alpha1.
 	return newClass.Spec.Default && !oldClass.Spec.Default
 }
 
+// ValidateObjectStorageClassDelete refuses to delete a class in use. usedBy
+// says who uses it, such as `project "a"`, and is empty when nobody does.
+func ValidateObjectStorageClassDelete(class *objectstoragev1alpha1.ObjectStorageClass, usedBy string) field.ErrorList {
+	if usedBy == "" {
+		return nil
+	}
+	return field.ErrorList{field.Forbidden(
+		field.NewPath("metadata", "name"),
+		fmt.Sprintf("ObjectStorageClass %q is used by %s; a class can't be deleted while a project uses it", class.Name, usedBy),
+	)}
+}
+
 // validateUniqueParametersRef rejects a class whose configuration another class
 // already uses. The provider isn't compared, because a configuration belongs to
 // one provider.

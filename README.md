@@ -60,7 +60,11 @@ The Tests workflow runs the same check.
 
 ### Object storage classes
 
-Operators connect a storage provider through an `ObjectStorageClass`. See [docs/object-storage-classes.md](docs/object-storage-classes.md) for adding one, reading its status, and switching the default.
+Operators connect a storage provider through an `ObjectStorageClass`. See [docs/object-storage-classes.md](docs/object-storage-classes.md) for adding one, reading its status, switching the default, and deleting one.
+
+### Object stores
+
+Each project that turns on Object Storage has one `ObjectStore`, its account at the storage provider. Only staff can read it. See [docs/object-stores.md](docs/object-stores.md) for reading its status and what deleting it does.
 
 ### Adding a resource
 
