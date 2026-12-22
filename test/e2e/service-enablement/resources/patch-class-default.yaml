@@ -1,0 +1,6 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStorageClass
+metadata:
+  name: e2e-enablement-class
+spec:
+  default: true

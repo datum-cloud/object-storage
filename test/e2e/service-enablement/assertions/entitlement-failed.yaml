@@ -1,0 +1,12 @@
+apiVersion: services.miloapis.com/v1alpha1
+kind: ServiceEntitlement
+metadata:
+  name: objectstorage-datumapis-com
+status:
+  phase: Active
+  (conditions[?type == 'SetupComplete']):
+    - status: "False"
+  provisionedResources:
+    - name: object-store
+      state: Failed
+      (contains(message, 'there is no default storage class')): true

@@ -1,0 +1,23 @@
+# The service catalog for the e2e cluster, installed by `task dev:service-catalog`.
+# It runs in the catalog's own test mode, where every project is this one
+# cluster. Never deploy it anywhere else.
+#
+# Both catalog versions must be the same, and should match the one production
+# runs. The billing version is the one in that release's go.mod. The overlay
+# leaves out these billing types, and the operator doesn't start without them.
+#
+# Renovate offers updates to all of them as one group, but can't check any of
+# this.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - objectstore-access.yaml
+  - https://github.com/milo-os/service-catalog//config/overlays/e2e?ref=v0.18.0
+  - https://raw.githubusercontent.com/milo-os/billing/v0.7.4/config/base/crd/bases/billing.miloapis.com_billingaccountbindings.yaml
+  - https://raw.githubusercontent.com/milo-os/billing/v0.7.4/config/base/crd/bases/billing.miloapis.com_billingaccounts.yaml
+  - https://raw.githubusercontent.com/milo-os/billing/v0.7.4/config/base/crd/bases/billing.miloapis.com_billingentitlements.yaml
+  - https://raw.githubusercontent.com/milo-os/billing/v0.7.4/config/base/crd/bases/billing.miloapis.com_offers.yaml
+  - https://raw.githubusercontent.com/milo-os/billing/v0.7.4/config/base/crd/bases/billing.miloapis.com_servicepricings.yaml
+images:
+  - name: ghcr.io/milo-os/service-catalog
+    newTag: v0.18.0

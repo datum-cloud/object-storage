@@ -1,0 +1,8 @@
+# What a project creates to turn on Object Storage.
+apiVersion: services.miloapis.com/v1alpha1
+kind: ServiceEntitlement
+metadata:
+  name: objectstorage-datumapis-com
+spec:
+  serviceRef:
+    name: objectstorage-datumapis-com

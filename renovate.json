@@ -1,0 +1,63 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>datum-cloud/.github:renovate-config"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Find the billing release in the raw CRD URLs that the e2e cluster's service catalog needs. Renovate's Kustomize support doesn't read raw.githubusercontent.com URLs.",
+      "managerFilePatterns": [
+        "/^hack/service-catalog/kustomization\\.yaml$/"
+      ],
+      "matchStrings": [
+        "raw\\.githubusercontent\\.com/milo-os/billing/(?<currentValue>v\\d+\\.\\d+\\.\\d+)/"
+      ],
+      "depNameTemplate": "milo-os/billing",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "Find the test-infra release in the Taskfile. The shared preset reads only variables whose name ends in VERSION.",
+      "managerFilePatterns": [
+        "/^Taskfile\\.yaml$/"
+      ],
+      "matchStrings": [
+        "TEST_INFRA_REPO_REF: '(?<currentValue>v\\d+\\.\\d+\\.\\d+)'"
+      ],
+      "depNameTemplate": "datum-cloud/test-infra",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Move the e2e cluster's service catalog and its billing CRDs together, and only when a person decides to. Renovate can't check that they match production and each other.",
+      "matchFileNames": [
+        "hack/service-catalog/**"
+      ],
+      "groupName": "service catalog for e2e",
+      "groupSlug": "service-catalog-e2e",
+      "dependencyDashboardApproval": true,
+      "automerge": false,
+      "prBodyNotes": [
+        "Before merging, check that the service catalog is the version production runs, and that billing is the version in that service catalog release's `go.mod`."
+      ]
+    },
+    {
+      "description": "Never merge a code generator without a person. A new version can change the generated files, and CI doesn't notice when they are stale.",
+      "matchPackageNames": [
+        "sigs.k8s.io/controller-tools",
+        "k8s.io/code-generator"
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "groupName": "code generators",
+      "groupSlug": "code-generators",
+      "automerge": false,
+      "prBodyNotes": [
+        "Before merging, run `task generate && task manifests` on this branch and commit any changes."
+      ]
+    }
+  ]
+}

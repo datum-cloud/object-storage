@@ -1,0 +1,32 @@
+# Staging and production run the service catalog as system:masters, so it can
+# install any service's objects. Its test overlay gives it a limited role
+# instead, without ObjectStore.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: service-catalog-objectstores
+rules:
+  - apiGroups:
+      - objectstorage.datumapis.com
+    resources:
+      - objectstores
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - patch
+      - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: service-catalog-objectstores
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: service-catalog-objectstores
+subjects:
+  - kind: ServiceAccount
+    name: services-controller-manager
+    namespace: services-system

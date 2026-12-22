@@ -19,13 +19,16 @@ internal/webhook/       # admission webhooks, per API group
 internal/validation/    # admission validation rules, per API group
 test/e2e/               # chainsaw e2e tests, one folder per suite
 test/alerts/            # promtool unit tests for the alert rules
+test/servicecatalog/    # checks that the service catalog entry keeps projects' data
 internal/config/        # operator configuration (ObjectStorageOperator)
 internal/projects/      # connections to project control planes, and checks across all projects
 config/base/            # CRDs and manager
 config/resources-metrics/ # resource fields exported as metrics, for alerts
 config/components/      # namespace, RBAC, leader election, activity policies, monitoring
+config/components/service-catalog/ # Object Storage's entry in the service catalog, not in the dev overlay
 config/overlays/dev/    # kind development overlay
 hack/                   # boilerplate and generation helpers
+hack/service-catalog/   # the service catalog for the e2e cluster
 docs/runbooks/          # what to check when an alert fires
 ```
 
@@ -57,6 +60,14 @@ Rules that follow from this:
 - **There is no list across projects.** `projects.ClassUsage` reads each project live, and treats one it can't read as an error, not as empty.
 - Mark the type with `parent-contexts=Project`.
 - Test Milo mode as in `internal/projects/milo_test.go`, with a separate API server for the platform and for each project.
+
+## Service catalog entry
+
+`config/components/service-catalog` makes the service catalog create an `ObjectStore` in each project that turns on Object Storage. **Edits to it can delete every project's data**, for example changing `phase` or `enablementPolicy.mode`, or renaming the `object-store` resource. Read "What deletes object stores" in `docs/object-stores.md` first.
+
+- `test/servicecatalog` fails on these edits. Don't change it to make CI pass, unless the user is retiring the service on purpose.
+- Keep the `kustomize.toolkit.fluxcd.io/prune: disabled` annotation on both objects and on the `ObjectStore` CRD.
+- The versions in `hack/service-catalog/kustomization.yaml` must change together. See [External versions](#external-versions).
 
 ## Activity policies
 
@@ -104,7 +115,7 @@ Return an error from `Reconcile` only when a retry can fix it.
 
 ```bash
 export TASK_X_REMOTE_TASKFILES=1
-export KUBEBUILDER_ASSETS="$(setup-envtest use 1.31.0 -p path)"   # the controller tests fail at startup without it
+export KUBEBUILDER_ASSETS="$(./hack/envtest-assets.sh)"   # the controller tests fail at startup without it
 task generate && task manifests
 task build && task test && task lint
 task test:alerts            # after changing an alert rule
@@ -112,10 +123,25 @@ kustomize build config/overlays/dev
 
 # End to end, against the test-infra kind cluster (the user creates it with task dev:setup)
 task dev:deploy
+task dev:service-catalog    # needed by the service-enablement suite
 task test:e2e -- <suite>    # a folder under test/e2e; omit to run all
 ```
 
 Add a chainsaw suite under `test/e2e/<suite>/` for each resource's controller and webhook behavior.
+
+## External versions
+
+Renovate must be able to update every external version we pin. It uses Datum's shared preset plus the rules in `renovate.json`, and lists everything it finds on the Dependency Dashboard (issue #4).
+
+- **Found without a rule:** `go.mod`, Dockerfile images, GitHub Actions, and in a kustomization, `newTag` and `?ref=` in GitHub URLs.
+- **Taskfile and workflow variables:** end the name in `VERSION`, and put `# renovate: datasource=<source> depName=<name>` on the line above.
+- **Anything else**, such as a `raw.githubusercontent.com` URL: add a rule to `customManagers` in `renovate.json`.
+- **Better than a new pin:** take the version from one that is already tracked, as `hack/envtest-assets.sh` does with `go.mod`.
+
+Two groups are never merged by Renovate:
+
+- **Service catalog for e2e:** the service catalog must be the version production runs, and billing the version in that release's `go.mod`. A newer billing release alone is not a reason to update.
+- **Code generators:** run `task generate && task manifests` on the branch and commit the changes.
 
 ## Metrics and logs
 
