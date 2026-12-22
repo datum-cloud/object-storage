@@ -1,0 +1,39 @@
+kind: CustomResourceStateMetrics
+spec:
+  resources:
+    - groupVersionKind:
+        group: "objectstorage.datumapis.com"
+        kind: "ObjectStorageClass"
+        version: "v1alpha1"
+      labelsFromPath:
+        name: [metadata, name]
+      metricNamePrefix: milo_object_storage_classes
+      metrics:
+        - name: "default"
+          help: "1 if new projects get this class, 0 otherwise."
+          each:
+            type: Gauge
+            gauge:
+              path: [spec, default]
+        - name: "generation"
+          help: "Current version of the class."
+          each:
+            type: Gauge
+            gauge:
+              path: [metadata, generation]
+        - name: "observed_generation"
+          help: "Version of the class that its Ready condition describes."
+          each:
+            type: Gauge
+            gauge:
+              path: [status, observedGeneration]
+        - name: "status_condition"
+          help: "1 if the condition is True, 0 if it is False."
+          each:
+            type: Gauge
+            gauge:
+              path: [status, conditions]
+              labelsFromPath:
+                type: ["type"]
+                reason: ["reason"]
+              valueFrom: ["status"]

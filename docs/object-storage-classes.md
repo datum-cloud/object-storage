@@ -1,0 +1,80 @@
+# Object storage classes
+
+An `ObjectStorageClass` connects Object Storage to a storage provider. It names the provider controller in charge and points at that provider's configuration. One class is the default, and projects that turn on Object Storage get it.
+
+Operators manage classes in the platform control plane. Customers can't see them.
+
+## Add a class
+
+Create the provider's configuration first, then a class that points at it:
+
+```yaml
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStorageClass
+metadata:
+  name: example
+spec:
+  provider: example          # The provider controller in charge. Can't be changed.
+  parametersRef:             # The provider's configuration. Can't be changed or shared with another class.
+    group: example.objectstorage.datumapis.com
+    kind: ProviderConfig
+    name: default
+  default: true              # Leave out if another class is the default.
+```
+
+Then check that it's ready:
+
+```sh
+kubectl get objectstorageclasses
+kubectl wait --for=condition=Ready objectstorageclass/example --timeout=60s
+```
+
+## Read the status
+
+| Condition | Written by | Meaning |
+| --- | --- | --- |
+| `Ready` | Object Storage | The class can be used. This is the one to check. |
+| `ProviderReady` | The provider controller | The provider accepted the class and its configuration. |
+
+`Ready` is `True` only while `ProviderReady` is `True` for the current version of the class. When it's `False`, the reason says why:
+
+- **`Pending`:** the provider hasn't reported on the current version of the class. If it stays this way, check that the provider controller is running, that `spec.provider` matches its identity, and that it sets `observedGeneration` on `ProviderReady`.
+- **Anything else:** the provider reported a problem. The reason and message are the provider's own.
+
+```sh
+kubectl describe objectstorageclass example
+```
+
+If the default class isn't ready for 5 minutes, the [`ObjectStorageDefaultClassNotReady`](runbooks/README.md#objectstoragedefaultclassnotready) alert pages on-call.
+
+## Switch the default
+
+Only one class can be the default, so switching takes two steps. If classes are deployed with Flux, use a separate merge for each step. In a single merge, the new class can be rejected because the old one is still the default.
+
+1. Add the new class with `default: false` and wait until it's `Ready`.
+2. Set `default: false` on the old class and wait for it to be applied.
+3. Set `default: true` on the new class.
+4. Check that only the new class is the default:
+
+   ```sh
+   kubectl get objectstorageclasses
+   ```
+
+The switch takes effect as soon as each change is saved, even if a provider controller is down. Between steps 2 and 3 there is no default, so projects can't turn on Object Storage. Keep that gap short.
+
+**Projects that already use Object Storage keep their class.** Keep the old class and its provider controller for as long as any project uses them.
+
+### Confirm that the provider saw the change
+
+Changing `default` creates a new version of the class, so `Ready` goes back to `False` with reason `Pending` until the provider reports on it. The provider has seen the change when `Ready` is `True` and these two numbers match:
+
+```sh
+kubectl get objectstorageclass example \
+  -o jsonpath='{.metadata.generation} {.status.conditions[?(@.type=="Ready")].observedGeneration}{"\n"}'
+```
+
+## Change a class
+
+To change provider settings, edit the configuration resource that `parametersRef` points at.
+
+`provider` and `parametersRef` can't be changed, because projects depend on them. To use different ones, create a new class and switch the default to it. If a class was created with the wrong `provider` and no project uses it, delete it and create it again.

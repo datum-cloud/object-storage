@@ -82,3 +82,35 @@ refused.
 1. The alert names the webhook. Read the manager's logs for its errors.
 2. Webhooks may read other records from Milo while validating, so a Milo
    outage or a missing permission shows up here too.
+
+## ObjectStorageDefaultClassNotReady
+
+Severity critical: it pages on-call in production.
+
+The default `ObjectStorageClass` hasn't been ready for 5 minutes, so projects
+that turn on Object Storage may not get working storage. If the provider
+itself is down, projects that already use Object Storage are affected too.
+
+1. Read the class the alert names, in the platform control plane:
+   `kubectl describe objectstorageclass <name>`. `Ready` copies its reason and
+   message from `ProviderReady`, which the provider controller writes.
+2. If `Ready` is missing, or its `Observed Generation` is lower than the
+   class's `Generation`, this service's controller isn't updating it. Check the
+   `object-storage-manager` pods and logs, as in `ObjectStorageManagerDown`.
+3. If the reason is `Pending`, the provider hasn't reported on the current
+   version of the class. Check that the controller named in `spec.provider` is
+   running, then read its logs.
+4. For any other reason, the provider reported the problem itself. Its message
+   says what to fix, such as rejected credentials in the resource that
+   `spec.parametersRef` points at.
+5. If the provider will be down for long and another class is ready, switch the
+   default by following `docs/object-storage-classes.md`. New projects then get
+   the other class; existing projects keep theirs.
+
+This alert stays quiet when:
+
+- The provider controller stops after reporting ready: `ProviderReady` stays
+  `True`.
+- No class is the default. Check with `kubectl get objectstorageclasses`.
+- The `custom-resources-state-metrics` exporter in the control plane is down,
+  because the alert reads the class through it.
