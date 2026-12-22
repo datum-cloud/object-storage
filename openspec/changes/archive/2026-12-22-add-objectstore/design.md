@@ -78,7 +78,7 @@ The class's validating webhook also handles `delete`. It lists every `Project` o
 
 - **One REST client for all projects.** The path is fixed (`/apis/resourcemanager.miloapis.com/v1alpha1/projects/<project>/control-plane/apis/objectstorage.datumapis.com/v1alpha1/objectstores/default`), so there is no client or discovery per project. Client-side throttling is off, and 20 requests run at a time instead.
 - **Every project counts**, ready or not, because one that isn't ready can still hold an `ObjectStore`.
-- **`NotFound` means unused.** Any other error, or running out of time, refuses the deletion.
+- **`NotFound` means unused only when the project answers that its `ObjectStore` doesn't exist.** Any other 404, such as one for an API that isn't served, says nothing about whether the class is used. It refuses the deletion, and so does any other error or running out of time.
 - **Time limit.** The webhook's `timeoutSeconds` is 30, the maximum. The check stops itself after 25 seconds, so the operator gets a clear message instead of a generic timeout.
 - **In `single` mode** it reads the one cluster.
 
