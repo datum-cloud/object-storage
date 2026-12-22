@@ -1,0 +1,11 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStorageClass
+metadata:
+  name: example
+spec:
+  provider: example
+  parametersRef:
+    group: example.objectstorage.datumapis.com
+    kind: ProviderConfig
+    name: default
+  default: true

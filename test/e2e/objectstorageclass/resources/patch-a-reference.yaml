@@ -1,0 +1,7 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStorageClass
+metadata:
+  name: e2e-class-a
+spec:
+  parametersRef:
+    name: e2e-config-other

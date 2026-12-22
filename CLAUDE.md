@@ -33,7 +33,7 @@ docs/runbooks/          # what to check when an alert fires
 
 ## Admission webhooks
 
-Follow the service-catalog layout. Webhooks live in `internal/webhook/<group>/v1alpha1` (package `v1alpha1`), expose `Setup<Kind>WebhookWithManager`, handle defaulting and logging, and delegate every rule to `internal/validation/<group>`. Validation functions are named `Validate<Kind>Create/Update/Delete`, return a `field.ErrorList`, and are covered by table-driven unit tests; the webhook turns the list into `apierrors.NewInvalid`. Every `+kubebuilder:webhook` marker must set `serviceName=object-storage-webhook`, the manager's webhook Service; controller-gen otherwise writes `webhook-service`, which does not exist.
+Follow the service-catalog layout. Webhooks live in `internal/webhook/<group>/v1alpha1` (package `v1alpha1`), expose `Setup<Kind>WebhookWithManager`, handle defaulting and logging, and delegate their rules to `internal/validation/<group>`. Put each rule in the first place that can express it: the CRD schema (required fields, lengths, enums), then a CEL rule (`+kubebuilder:validation:XValidation`), for example for immutable fields, and Go only for what CEL can't do, such as comparing with other objects. Cover schema and CEL rules with envtest. Validation functions are named `Validate<Kind>Create/Update/Delete`, return a `field.ErrorList`, and are covered by table-driven unit tests; the webhook turns the list into `apierrors.NewInvalid`. Every `+kubebuilder:webhook` marker must set `serviceName=object-storage-webhook`, the manager's webhook Service; controller-gen otherwise writes `webhook-service`, which does not exist.
 
 ## Activity policies
 

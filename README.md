@@ -58,6 +58,10 @@ task test:alerts
 
 The Tests workflow runs the same check.
 
+### Object storage classes
+
+Operators connect a storage provider through an `ObjectStorageClass`. See [docs/object-storage-classes.md](docs/object-storage-classes.md) for adding one, reading its status, and switching the default.
+
 ### Adding a resource
 
 1. Add `api/objectstorage/v1alpha1/<kind>_types.go` with the type, its list type, kubebuilder markers including the resource scope, and an `init()` that registers both with `SchemeBuilder`.

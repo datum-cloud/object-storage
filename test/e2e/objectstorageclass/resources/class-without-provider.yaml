@@ -1,0 +1,9 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStorageClass
+metadata:
+  name: e2e-class-incomplete
+spec:
+  parametersRef:
+    group: example.objectstorage.datumapis.com
+    kind: ProviderConfig
+    name: e2e-config-incomplete
