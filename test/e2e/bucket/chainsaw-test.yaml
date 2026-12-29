@@ -1,0 +1,327 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: bucket
+spec:
+  description: |
+    Tests that a Bucket's Ready condition follows the ObjectStore and what the
+    provider reports:
+    - Ready says what the bucket is waiting for, and becomes True when the
+      provider is ready.
+    - A change makes it False until the provider has applied it.
+    - Problems are explained in our own words, never in the provider's.
+    - It is False while the ObjectStore isn't ready, and recovers by itself.
+    - It is False while the provider holds the deletion.
+    - What the provider wrote is never changed.
+
+    No provider controller runs here, so scripts write its part of the status
+    and the finalizer. The default class is cluster-wide, so this suite needs a
+    cluster without one.
+
+  # The default class and the ObjectStore are shared by the whole cluster.
+  concurrent: false
+
+  steps:
+    - name: wait-for-the-object-store
+      description: Without an ObjectStore, Object Storage is still being set up.
+      try:
+        - create:
+            file: resources/bucket.yaml
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 1
+              status:
+                observedGeneration: 1
+                (conditions[?type == 'Ready']):
+                  - status: "False"
+                    reason: SettingUp
+                    message: Object Storage is being set up for this project.
+                    observedGeneration: 1
+                (length(conditions)): 1
+
+    - name: wait-for-the-provider
+      description: Once the ObjectStore is ready, the bucket waits for the provider.
+      try:
+        - create:
+            file: resources/class.yaml
+        - create:
+            file: resources/store.yaml
+        - script:
+            content: ../objectstore/scripts/report-provider-ready.sh True Ready
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 1
+              status:
+                observedGeneration: 1
+                (conditions[?type == 'Ready']):
+                  - status: "False"
+                    reason: Pending
+                    message: The bucket is being created.
+                    observedGeneration: 1
+                (length(conditions)): 1
+
+    - name: become-ready
+      description: Ready becomes True once the provider is ready.
+      try:
+        - script:
+            content: ./scripts/report-provider-ready.sh True Ready
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 1
+              status:
+                observedGeneration: 1
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "True"
+                    reason: Ready
+                    message: The bucket is ready.
+                    observedGeneration: 1
+                (conditions[?type == 'ProviderReady']):
+                  - status: "True"
+                    reason: Ready
+                    message: Internal provider details.
+                    observedGeneration: 1
+
+    - name: apply-a-change
+      description: A new tag makes Ready False until the provider has applied it.
+      try:
+        - patch:
+            file: resources/patch-tags.yaml
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 2
+              status:
+                observedGeneration: 2
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "False"
+                    reason: Updating
+                    message: The latest change to the bucket is being applied. The bucket can still be used.
+                    observedGeneration: 2
+                (conditions[?type == 'ProviderReady']):
+                  - status: "True"
+                    reason: Ready
+                    message: Internal provider details.
+                    observedGeneration: 1
+        - script:
+            content: ./scripts/report-provider-ready.sh True Ready
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 2
+              status:
+                observedGeneration: 2
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "True"
+                    reason: Ready
+                    message: The bucket is ready.
+                    observedGeneration: 2
+                (conditions[?type == 'ProviderReady']):
+                  - status: "True"
+                    reason: Ready
+                    message: Internal provider details.
+                    observedGeneration: 2
+
+    - name: explain-a-taken-name
+      description: A reason that customers can act on is kept, with our message.
+      try:
+        - script:
+            content: ./scripts/report-provider-ready.sh False NameTaken
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 2
+              status:
+                observedGeneration: 2
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "False"
+                    reason: NameTaken
+                    message: Bucket name `e2e-bucket-logs` is already taken. Choose a different name.
+                    observedGeneration: 2
+                (conditions[?type == 'ProviderReady']):
+                  - status: "False"
+                    reason: NameTaken
+                    message: Internal provider details.
+                    observedGeneration: 2
+
+    - name: hide-an-unknown-reason
+      description: Neither the provider's reason nor its message reaches Ready.
+      try:
+        - script:
+            content: ./scripts/report-provider-ready.sh False ExampleInternalError
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 2
+              status:
+                observedGeneration: 2
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "False"
+                    reason: Failed
+                    message: There's a problem with this bucket. Contact support if it continues.
+                    observedGeneration: 2
+                (conditions[?type == 'ProviderReady']):
+                  - status: "False"
+                    reason: ExampleInternalError
+                    message: Internal provider details.
+                    observedGeneration: 2
+
+    - name: follow-the-object-store
+      description: The bucket is unavailable while the ObjectStore is, and recovers without a new report.
+      try:
+        - script:
+            content: ./scripts/report-provider-ready.sh True Ready
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 2
+              status:
+                observedGeneration: 2
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "True"
+                    reason: Ready
+                    message: The bucket is ready.
+                    observedGeneration: 2
+                (conditions[?type == 'ProviderReady']):
+                  - status: "True"
+                    reason: Ready
+                    message: Internal provider details.
+                    observedGeneration: 2
+        - script:
+            content: ../objectstore/scripts/report-provider-ready.sh False Failing
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 2
+              status:
+                observedGeneration: 2
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "False"
+                    reason: ProviderUnavailable
+                    message: Object Storage is temporarily unavailable. The bucket will be ready again once it recovers.
+                    observedGeneration: 2
+                (conditions[?type == 'ProviderReady']):
+                  - status: "True"
+                    reason: Ready
+                    message: Internal provider details.
+                    observedGeneration: 2
+        - script:
+            content: ../objectstore/scripts/report-provider-ready.sh True Ready
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 2
+              status:
+                observedGeneration: 2
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "True"
+                    reason: Ready
+                    message: The bucket is ready.
+                    observedGeneration: 2
+                (conditions[?type == 'ProviderReady']):
+                  - status: "True"
+                    reason: Ready
+                    message: Internal provider details.
+                    observedGeneration: 2
+
+    - name: hold-the-deletion
+      description: While the provider holds the deletion, Ready is False.
+      try:
+        - script:
+            content: ./scripts/set-finalizers.sh '["example.objectstorage.datumapis.com/e2e"]'
+        - script:
+            content: kubectl delete bucket e2e-bucket --namespace default --wait=false
+        # Starting a deletion also raises the generation.
+        - assert:
+            resource:
+              apiVersion: objectstorage.datumapis.com/v1alpha1
+              kind: Bucket
+              metadata:
+                name: e2e-bucket
+                namespace: default
+                generation: 3
+              status:
+                observedGeneration: 3
+                bucketName: e2e-bucket-logs
+                endpoint: https://s3.example.com
+                (conditions[?type == 'Ready']):
+                  - status: "False"
+                    reason: Deleting
+                    message: The bucket is being deleted.
+                    observedGeneration: 3
+                (conditions[?type == 'ProviderReady']):
+                  - status: "True"
+                    reason: Ready
+                    message: Internal provider details.
+                    observedGeneration: 2
+      cleanup:
+        # Lets the cleanup finish if a step fails.
+        - script:
+            content: ./scripts/set-finalizers.sh null || true
+
+    - name: finish-the-deletion
+      description: Once the provider lets go, the bucket is gone.
+      try:
+        - script:
+            content: ./scripts/set-finalizers.sh null
+        - script:
+            content: kubectl wait --for=delete bucket/e2e-bucket --namespace default --timeout=30s

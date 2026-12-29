@@ -31,6 +31,7 @@ import (
 	"go.datum.net/object-storage/internal/projects"
 	examplewebhookv1alpha1 "go.datum.net/object-storage/internal/webhook/example/v1alpha1"
 	objectstoragewebhookv1alpha1 "go.datum.net/object-storage/internal/webhook/objectstorage/v1alpha1"
+	serviceswebhookv1alpha1 "go.datum.net/object-storage/internal/webhook/services/v1alpha1"
 )
 
 var (
@@ -146,6 +147,11 @@ func newOperatorCommand(info BuildInfo) *cobra.Command {
 				return fmt.Errorf("creating class usage check: %w", err)
 			}
 
+			bucketUsage, err := projects.NewBucketUsage(mgr, serverConfig.Discovery.Mode)
+			if err != nil {
+				return fmt.Errorf("creating bucket usage check: %w", err)
+			}
+
 			if err = (&examplecontroller.ResourceReconciler{}).SetupWithManager(mgr); err != nil {
 				return fmt.Errorf("creating example Resource controller: %w", err)
 			}
@@ -166,8 +172,15 @@ func newOperatorCommand(info BuildInfo) *cobra.Command {
 				return fmt.Errorf("creating ObjectStore controller: %w", err)
 			}
 
-			if err = objectstoragewebhookv1alpha1.SetupObjectStoreWebhookWithManager(mgr); err != nil {
+			if err = objectstoragewebhookv1alpha1.SetupObjectStoreWebhookWithManager(mgr, bucketUsage); err != nil {
 				return fmt.Errorf("creating ObjectStore webhook: %w", err)
+			}
+
+			serviceswebhookv1alpha1.SetupServiceEntitlementWebhookWithManager(mgr, bucketUsage)
+			serviceswebhookv1alpha1.SetupServiceConsumerWebhookWithManager(mgr, bucketUsage)
+
+			if err = (&objectstoragecontroller.BucketReconciler{}).SetupWithManager(projectMgr); err != nil {
+				return fmt.Errorf("creating Bucket controller: %w", err)
 			}
 
 			if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

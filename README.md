@@ -66,6 +66,10 @@ Operators connect a storage provider through an `ObjectStorageClass`. See [docs/
 
 Each project that turns on Object Storage has one `ObjectStore`, its account at the storage provider. Only staff can read it. See [docs/object-stores.md](docs/object-stores.md) for reading its status and what deleting it does.
 
+### Buckets
+
+Customers create a `Bucket` for each S3 bucket they want. See [docs/buckets.md](docs/buckets.md) for the fields, what each status reason means, and what to check.
+
 ### Adding a resource
 
 1. Add `api/objectstorage/v1alpha1/<kind>_types.go` with the type, its list type, kubebuilder markers including the resource scope, and an `init()` that registers both with `SchemeBuilder`.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	admissionv1 "k8s.io/api/admission/v1"
+	authenticationv1 "k8s.io/api/authentication/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -21,10 +22,17 @@ import (
 
 var objectStoreLog = logf.Log.WithName("objectstore-webhook")
 
+// BucketUsage finds out whether the project that a request is for still needs
+// its storage.
+type BucketUsage interface {
+	// StorageInUse returns an error when it can't be sure.
+	StorageInUse(ctx context.Context, user authenticationv1.UserInfo) (bool, error)
+}
+
 // SetupObjectStoreWebhookWithManager registers the ObjectStore webhooks with
 // the manager.
-func SetupObjectStoreWebhookWithManager(mgr ctrl.Manager) error {
-	webhook := &objectStoreWebhook{reader: mgr.GetAPIReader()}
+func SetupObjectStoreWebhookWithManager(mgr ctrl.Manager, buckets BucketUsage) error {
+	webhook := &objectStoreWebhook{reader: mgr.GetAPIReader(), buckets: buckets}
 
 	return ctrl.NewWebhookManagedBy(mgr, &objectstoragev1alpha1.ObjectStore{}).
 		WithDefaulter(webhook).
@@ -36,17 +44,20 @@ func SetupObjectStoreWebhookWithManager(mgr ctrl.Manager) error {
 
 // +kubebuilder:webhook:path=/mutate-objectstorage-datumapis-com-v1alpha1-objectstore,mutating=true,failurePolicy=fail,sideEffects=None,groups=objectstorage.datumapis.com,resources=objectstores,verbs=create;update,versions=v1alpha1,name=mobjectstore.objectstorage.objectstorage.datumapis.com,admissionReviewVersions=v1,serviceName=object-storage-webhook
 
-// +kubebuilder:webhook:path=/validate-objectstorage-datumapis-com-v1alpha1-objectstore,mutating=false,failurePolicy=fail,sideEffects=None,groups=objectstorage.datumapis.com,resources=objectstores,verbs=create,versions=v1alpha1,name=vobjectstore.objectstorage.objectstorage.datumapis.com,admissionReviewVersions=v1,serviceName=object-storage-webhook
+// +kubebuilder:webhook:path=/validate-objectstorage-datumapis-com-v1alpha1-objectstore,mutating=false,failurePolicy=fail,sideEffects=None,groups=objectstorage.datumapis.com,resources=objectstores,verbs=create;delete,versions=v1alpha1,name=vobjectstore.objectstorage.objectstorage.datumapis.com,admissionReviewVersions=v1,serviceName=object-storage-webhook
 
-// objectStoreWebhook gives a new ObjectStore its class. The CRD schema and its
-// CEL rules enforce the name and keep the class from changing.
+// objectStoreWebhook gives a new ObjectStore its class, and refuses to delete
+// one while the project has buckets. The CRD schema and its CEL rules enforce
+// the name and keep the class from changing.
 //
-// Requests come from every project, but the webhook reads only classes, which
-// live in the platform control plane. It must not depend on a connection to the
-// project, because a new project's first request can arrive before there is one.
+// Requests come from every project. The webhook must not depend on a connection
+// to the project, because a new project's first request can arrive before there
+// is one. It reads classes from the platform control plane, and buckets with a
+// request of its own.
 type objectStoreWebhook struct {
 	// reader reads classes from the platform's API server, not the cache.
-	reader client.Reader
+	reader  client.Reader
+	buckets BucketUsage
 }
 
 var _ admission.Defaulter[*objectstoragev1alpha1.ObjectStore] = &objectStoreWebhook{}
@@ -110,9 +121,27 @@ func (r *objectStoreWebhook) ValidateUpdate(context.Context, *objectstoragev1alp
 	return nil, nil
 }
 
-// ValidateDelete implements webhook.CustomValidator. Deletes are never blocked,
-// and the webhook isn't registered for them.
-func (r *objectStoreWebhook) ValidateDelete(context.Context, *objectstoragev1alpha1.ObjectStore) (admission.Warnings, error) {
+// ValidateDelete implements webhook.CustomValidator. It refuses the deletion
+// instead of holding it with a finalizer, because a deletion can't be cancelled
+// once it has started. One that has started is let through: the service catalog
+// and Milo repeat their deletes, and refusing them protects nothing.
+func (r *objectStoreWebhook) ValidateDelete(ctx context.Context, store *objectstoragev1alpha1.ObjectStore) (admission.Warnings, error) {
+	objectStoreLog.Info("validating delete", "name", store.GetName())
+
+	if !store.DeletionTimestamp.IsZero() {
+		return nil, nil
+	}
+	req, err := admission.RequestFromContext(ctx)
+	if err != nil {
+		return nil, apierrors.NewInternalError(fmt.Errorf("reading the admission request: %w", err))
+	}
+	inUse, err := r.buckets.StorageInUse(ctx, req.UserInfo)
+	if err != nil {
+		return nil, apierrors.NewInternalError(fmt.Errorf("can't confirm that the project has no buckets: %w", err))
+	}
+	if errs := validation.ValidateObjectStoreDelete(inUse); len(errs) > 0 {
+		return nil, apierrors.NewInvalid(objectStoreGroupKind(), store.Name, errs)
+	}
 	return nil, nil
 }
 

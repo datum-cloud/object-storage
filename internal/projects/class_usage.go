@@ -147,8 +147,8 @@ func findInProjects(platform client.Reader, projects *projectReader) func(contex
 	}
 }
 
-// projectReader reads ObjectStores through Milo's address for each project. One
-// client serves them all, because only the path differs.
+// projectReader reads object storage resources through Milo's address for each
+// project. One client serves them all, because only the path differs.
 type projectReader struct {
 	client rest.Interface
 }
@@ -162,7 +162,8 @@ func newProjectReader(platform *rest.Config) (*projectReader, error) {
 	cfg.APIPath = "/apis"
 	cfg.GroupVersion = &objectstoragev1alpha1.GroupVersion
 	cfg.NegotiatedSerializer = serializer.NewCodecFactory(scheme).WithoutConversion()
-	// classUsageRequests limits the load instead.
+	// classUsageRequests limits the load of a class check instead. A bucket check
+	// makes one request.
 	cfg.QPS = -1
 
 	restClient, err := rest.RESTClientFor(cfg)
@@ -174,10 +175,7 @@ func newProjectReader(platform *rest.Config) (*projectReader, error) {
 
 func (r *projectReader) usesClass(ctx context.Context, project, className string) (bool, error) {
 	var store objectstoragev1alpha1.ObjectStore
-	err := r.client.Get().
-		AbsPath("/apis", resourcemanagerv1alpha1.GroupVersion.String(), "projects", project, "control-plane",
-			"apis", objectstoragev1alpha1.GroupVersion.String(), "objectstores", objectstoragev1alpha1.ObjectStoreName).
-		Do(ctx).Into(&store)
+	err := r.get(project, "objectstores", objectstoragev1alpha1.ObjectStoreName).Do(ctx).Into(&store)
 	if isObjectStoreNotFound(err) {
 		return false, nil
 	}
@@ -185,6 +183,25 @@ func (r *projectReader) usesClass(ctx context.Context, project, className string
 		return false, err
 	}
 	return store.Spec.ObjectStorageClassRef.Name == className, nil
+}
+
+// hasBuckets reports whether the project has a Bucket in any namespace. A
+// project without buckets answers with an empty list, so every error, even a
+// 404, means that it isn't known.
+func (r *projectReader) hasBuckets(ctx context.Context, project string) (bool, error) {
+	var buckets objectstoragev1alpha1.BucketList
+	if err := r.get(project, "buckets").Param("limit", "1").Do(ctx).Into(&buckets); err != nil {
+		return false, err
+	}
+	return len(buckets.Items) > 0, nil
+}
+
+// get builds a request for a path under our API in the project.
+func (r *projectReader) get(project string, path ...string) *rest.Request {
+	return r.client.Get().AbsPath(append([]string{
+		"/apis", resourcemanagerv1alpha1.GroupVersion.String(), "projects", project, "control-plane",
+		"apis", objectstoragev1alpha1.GroupVersion.String(),
+	}, path...)...)
 }
 
 // isObjectStoreNotFound reports whether the project answered that it has no

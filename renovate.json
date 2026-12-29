@@ -44,6 +44,16 @@
       ]
     },
     {
+      "description": "Update the service catalog's Go module together with the e2e cluster's service catalog. Alone, it could move ahead of production.",
+      "matchPackageNames": [
+        "go.miloapis.com/service-catalog"
+      ],
+      "groupName": "service catalog for e2e",
+      "groupSlug": "service-catalog-e2e",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
       "description": "Never merge a code generator without a person. A new version can change the generated files, and CI doesn't notice when they are stale.",
       "matchPackageNames": [
         "sigs.k8s.io/controller-tools",

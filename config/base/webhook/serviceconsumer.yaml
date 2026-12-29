@@ -1,0 +1,38 @@
+# Refuses to delete Object Storage's record of a project while that project has
+# buckets, because that starts the provider's teardown. The type belongs to the
+# service catalog (github.com/milo-os/service-catalog).
+#
+# Written by hand, for the same reason as serviceentitlement.yaml. The filter
+# must stay here too: without it, an outage of our webhook would keep every
+# service from being turned off.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: object-storage-service-consumer
+webhooks:
+- name: vserviceconsumer.services.objectstorage.datumapis.com
+  admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: object-storage-webhook
+      namespace: system
+      path: /validate-services-miloapis-com-v1alpha1-serviceconsumer
+  failurePolicy: Fail
+  # The service catalog accepts both names of the service. Keep them the same as
+  # in internal/webhook/services/v1alpha1.
+  matchConditions:
+  - name: only-object-storage
+    expression: >-
+      oldObject.spec.serviceRef.name in
+      ['objectstorage-datumapis-com', 'objectstorage.datumapis.com']
+  rules:
+  - apiGroups:
+    - services.miloapis.com
+    apiVersions:
+    - v1alpha1
+    operations:
+    - DELETE
+    resources:
+    - serviceconsumers
+  sideEffects: None

@@ -21,7 +21,10 @@ import (
 
 const (
 	entryDir = "../../config/components/service-catalog"
-	crdFile  = "../../config/base/crd/bases/objectstorage.datumapis.com_objectstores.yaml"
+	crdDir   = "../../config/base/crd/bases"
+
+	storeCRDFile  = "objectstorage.datumapis.com_objectstores.yaml"
+	bucketCRDFile = "objectstorage.datumapis.com_buckets.yaml"
 
 	serviceFile       = "service.yaml"
 	configurationFile = "service-configuration.yaml"
@@ -36,9 +39,9 @@ const (
 	guide = `See "What deletes object stores" in docs/object-stores.md.`
 )
 
-// entry is everything that keeps projects' ObjectStores in place.
+// entry is everything that keeps projects' ObjectStores and Buckets in place.
 type entry struct {
-	kustomization, service, configuration, crd map[string]any
+	kustomization, service, configuration, storeCRD, bucketCRD map[string]any
 }
 
 // problems returns a message for each thing in the entry that would delete
@@ -71,7 +74,8 @@ func (e entry) problems() []string {
 	}{
 		{"Service", e.service},
 		{"ServiceConfiguration", e.configuration},
-		{"ObjectStore CRD", e.crd},
+		{"ObjectStore CRD", e.storeCRD},
+		{"Bucket CRD", e.bucketCRD},
 	} {
 		annotations, _, _ := unstructured.NestedStringMap(protected.object, "metadata", "annotations")
 		if annotations[pruneAnnotation] != "disabled" {
@@ -149,7 +153,8 @@ func loadEntry(t *testing.T) entry {
 		kustomization: load(filepath.Join(entryDir, "kustomization.yaml")),
 		service:       load(filepath.Join(entryDir, serviceFile)),
 		configuration: load(filepath.Join(entryDir, configurationFile)),
-		crd:           load(crdFile),
+		storeCRD:      load(filepath.Join(crdDir, storeCRDFile)),
+		bucketCRD:     load(filepath.Join(crdDir, bucketCRDFile)),
 	}
 }
 
@@ -201,7 +206,8 @@ func TestProblems(t *testing.T) {
 
 		{"service without protection", func(e entry) { unprotect(e.service) }, []string{"the Service doesn't have", "every project's data"}},
 		{"configuration without protection", func(e entry) { unprotect(e.configuration) }, []string{"the ServiceConfiguration doesn't have", "every project's data"}},
-		{"CRD without protection", func(e entry) { unprotect(e.crd) }, []string{"the ObjectStore CRD doesn't have", "every project's data"}},
+		{"ObjectStore CRD without protection", func(e entry) { unprotect(e.storeCRD) }, []string{"the ObjectStore CRD doesn't have", "every project's data"}},
+		{"Bucket CRD without protection", func(e entry) { unprotect(e.bucketCRD) }, []string{"the Bucket CRD doesn't have", "every project's data"}},
 		{"protection turned off", func(e entry) {
 			set(e.service, "enabled", "metadata", "annotations", pruneAnnotation)
 		}, []string{"the Service doesn't have"}},

@@ -54,7 +54,7 @@ func newProvider(mgr manager.Manager, mode config.DiscoveryMode) (multicluster.P
 		provider, err := miloprovider.New(mgr, miloprovider.Options{
 			ProjectRestConfig:       mgr.GetConfig(),
 			MaxConcurrentReconciles: projectConnections,
-			PrestartInformers:       []client.Object{&objectstoragev1alpha1.ObjectStore{}},
+			PrestartInformers:       []client.Object{&objectstoragev1alpha1.ObjectStore{}, &objectstoragev1alpha1.Bucket{}},
 			// Without it, project caches don't know our types.
 			ClusterOptions: []cluster.Option{func(o *cluster.Options) { o.Scheme = mgr.GetScheme() }},
 		})

@@ -1,0 +1,38 @@
+# Refuses to turn off Object Storage while the project has buckets. The type
+# belongs to the service catalog (github.com/milo-os/service-catalog).
+#
+# Written by hand, because our controller-gen can't generate matchConditions.
+# That filter must stay: with it, only Object Storage's own entitlement needs our
+# webhook to be up. Without it, an outage here would keep every service from
+# being turned off.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: object-storage-service-entitlement
+webhooks:
+- name: vserviceentitlement.services.objectstorage.datumapis.com
+  admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: object-storage-webhook
+      namespace: system
+      path: /validate-services-miloapis-com-v1alpha1-serviceentitlement
+  failurePolicy: Fail
+  # The service catalog accepts both names of the service. Keep them the same as
+  # in internal/webhook/services/v1alpha1.
+  matchConditions:
+  - name: only-object-storage
+    expression: >-
+      oldObject.spec.serviceRef.name in
+      ['objectstorage-datumapis-com', 'objectstorage.datumapis.com']
+  rules:
+  - apiGroups:
+    - services.miloapis.com
+    apiVersions:
+    - v1alpha1
+    operations:
+    - DELETE
+    resources:
+    - serviceentitlements
+  sideEffects: None
