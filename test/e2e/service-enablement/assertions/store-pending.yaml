@@ -1,0 +1,11 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStore
+metadata:
+  name: default
+spec:
+  objectStorageClassRef:
+    name: e2e-enablement-class
+status:
+  (conditions[?type == 'Ready']):
+    - status: "False"
+      reason: Pending

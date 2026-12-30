@@ -1,0 +1,10 @@
+# The ServiceConsumer's name is a hash, so this matches it by its spec.
+apiVersion: services.miloapis.com/v1alpha1
+kind: ServiceConsumer
+metadata:
+  (deletionTimestamp != null): true
+spec:
+  serviceRef:
+    name: objectstorage-datumapis-com
+  consumerProjectRef:
+    name: e2e-single-cluster

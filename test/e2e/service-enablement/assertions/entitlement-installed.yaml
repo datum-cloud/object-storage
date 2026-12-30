@@ -1,0 +1,11 @@
+apiVersion: services.miloapis.com/v1alpha1
+kind: ServiceEntitlement
+metadata:
+  name: objectstorage-datumapis-com
+status:
+  phase: Active
+  (conditions[?type == 'SetupComplete']):
+    - status: "True"
+  provisionedResources:
+    - name: object-store
+      state: Installed

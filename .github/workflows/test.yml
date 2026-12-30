@@ -21,12 +21,11 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Install setup-envtest
-        run: go install sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.21
-
       - name: Running Tests
         run: |
-          KUBEBUILDER_ASSETS="$(setup-envtest use 1.31.0 -p path)" go test -timeout 5m ./...
+          KUBEBUILDER_ASSETS="$(./hack/envtest-assets.sh)"
+          export KUBEBUILDER_ASSETS
+          go test -timeout 5m ./...
 
       - name: Alert rule tests
         run: ./test/alerts/test-alerts.sh

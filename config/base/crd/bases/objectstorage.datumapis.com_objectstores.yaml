@@ -5,6 +5,7 @@ metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.17.3
     discovery.miloapis.com/parent-contexts: Project
+    kustomize.toolkit.fluxcd.io/prune: disabled
   name: objectstores.objectstorage.datumapis.com
 spec:
   group: objectstorage.datumapis.com

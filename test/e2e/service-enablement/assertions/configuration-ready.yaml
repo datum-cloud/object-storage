@@ -1,0 +1,6 @@
+apiVersion: services.miloapis.com/v1alpha1
+kind: ServiceConfiguration
+metadata:
+  name: objectstorage-datumapis-com
+status:
+  serviceName: objectstorage.datumapis.com

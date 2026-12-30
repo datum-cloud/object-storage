@@ -1,0 +1,8 @@
+# Object Storage's entry in the service catalog. Deploy it to the platform
+# control plane, next to the service catalog.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - service.yaml
+  - service-configuration.yaml

@@ -1,0 +1,9 @@
+# The service catalog's test mode uses this name for every project.
+apiVersion: resourcemanager.miloapis.com/v1alpha1
+kind: Project
+metadata:
+  name: e2e-single-cluster
+spec:
+  ownerRef:
+    kind: Organization
+    name: e2e-object-storage

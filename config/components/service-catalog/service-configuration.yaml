@@ -1,0 +1,30 @@
+# WARNING: removing or renaming the object-store resource, or the ObjectStore in
+# it, deletes the ObjectStore, and all the data, of every project that uses
+# Object Storage. See "What deletes object stores" in docs/object-stores.md.
+apiVersion: services.miloapis.com/v1alpha1
+kind: ServiceConfiguration
+metadata:
+  name: objectstorage-datumapis-com
+  labels:
+    app.kubernetes.io/name: object-storage
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    # Flux keeps this ServiceConfiguration in the cluster if it disappears from
+    # Git.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  serviceRef:
+    name: objectstorage-datumapis-com
+  phase: Published
+  provisioning:
+    resources:
+      # The service catalog creates this in each project that turns on Object
+      # Storage, and deletes it when the project turns it off.
+      - name: object-store
+        objects:
+          - apiVersion: objectstorage.datumapis.com/v1alpha1
+            kind: ObjectStore
+            metadata:
+              name: default
+            # Empty, so the ObjectStore webhook fills in the default class.
+            spec: {}

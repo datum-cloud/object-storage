@@ -1,0 +1,9 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: ObjectStore
+metadata:
+  name: default
+  (deletionTimestamp != null): true
+status:
+  (conditions[?type == 'Ready']):
+    - status: "False"
+      reason: Deleting

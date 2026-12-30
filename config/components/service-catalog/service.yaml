@@ -1,0 +1,26 @@
+# WARNING: these edits delete the ObjectStore, and all the data, of projects that
+# use Object Storage:
+# - moving phase out of Published
+# - changing enablementPolicy.mode to GatedByProvider
+# - deleting this Service
+# See "What deletes object stores" in docs/object-stores.md.
+apiVersion: services.miloapis.com/v1alpha1
+kind: Service
+metadata:
+  name: objectstorage-datumapis-com
+  labels:
+    app.kubernetes.io/name: object-storage
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    # Flux keeps this Service in the cluster if it disappears from Git.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  serviceName: objectstorage.datumapis.com
+  phase: Published
+  displayName: Object Storage
+  description: S3-compatible storage for files, backups and application data.
+  owner:
+    producerProjectRef:
+      name: datum-cloud
+  enablementPolicy:
+    mode: SelfService
