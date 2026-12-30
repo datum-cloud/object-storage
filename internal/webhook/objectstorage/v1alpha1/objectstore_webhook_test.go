@@ -6,9 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	admissionv1 "k8s.io/api/admission/v1"
+	authenticationv1 "k8s.io/api/authentication/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -120,5 +123,62 @@ func TestObjectStoreFailsClosed(t *testing.T) {
 	}
 	if _, err := webhook.ValidateCreate(context.Background(), newStore("a")); !apierrors.IsInternalError(err) {
 		t.Errorf("create: expected an InternalError, got %v", err)
+	}
+}
+
+// bucketUsage answers every check the same way. It fails when user is set and
+// the request is from someone else.
+type bucketUsage struct {
+	inUse bool
+	err   error
+	user  string
+}
+
+func (u bucketUsage) StorageInUse(_ context.Context, user authenticationv1.UserInfo) (bool, error) {
+	if u.user != "" && u.user != user.Username {
+		return false, fmt.Errorf("checked for user %q, want %q", user.Username, u.user)
+	}
+	return u.inUse, u.err
+}
+
+func TestObjectStoreDelete(t *testing.T) {
+	deleting := newStore("a")
+	now := metav1.Now()
+	deleting.DeletionTimestamp = &now
+
+	const keep = "the project's storage can't be deleted while the project has buckets; delete the buckets first"
+	tests := []struct {
+		name    string
+		store   *objectstoragev1alpha1.ObjectStore
+		buckets bucketUsage
+		check   func(error) bool
+		message string
+	}{
+		{name: "no buckets", store: newStore("a"), buckets: bucketUsage{user: "deleter"}},
+		{name: "buckets", store: newStore("a"), buckets: bucketUsage{inUse: true}, check: apierrors.IsInvalid, message: keep},
+		{
+			name: "not sure", store: newStore("a"), buckets: bucketUsage{err: errors.New("connection refused")},
+			check: apierrors.IsInternalError, message: "can't confirm that the project has no buckets: connection refused",
+		},
+		{name: "already being deleted", store: deleting, buckets: bucketUsage{err: errors.New("must not be called")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := admission.NewContextWithRequest(context.Background(), admission.Request{AdmissionRequest: admissionv1.AdmissionRequest{
+				Operation: admissionv1.Delete,
+				UserInfo:  authenticationv1.UserInfo{Username: "deleter"},
+			}})
+			webhook := &objectStoreWebhook{buckets: tt.buckets}
+			_, err := webhook.ValidateDelete(ctx, tt.store)
+			if tt.check == nil {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if !tt.check(err) || !strings.Contains(err.Error(), tt.message) {
+				t.Errorf("error = %v, want one with %q", err, tt.message)
+			}
+		})
 	}
 }

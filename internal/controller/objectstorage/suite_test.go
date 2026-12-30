@@ -75,6 +75,8 @@ var _ = BeforeSuite(func() {
 	Expect(err).NotTo(HaveOccurred())
 	err = (&ObjectStoreReconciler{}).SetupWithManager(projectMgr)
 	Expect(err).NotTo(HaveOccurred())
+	err = (&BucketReconciler{}).SetupWithManager(projectMgr)
+	Expect(err).NotTo(HaveOccurred())
 
 	go func() {
 		defer GinkgoRecover()

@@ -1,0 +1,8 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: Bucket
+metadata:
+  name: e2e-enablement-bucket
+  namespace: default
+spec:
+  bucketNamePrefix: e2e-
+  region: us-east-1

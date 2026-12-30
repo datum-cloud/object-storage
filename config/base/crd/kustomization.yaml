@@ -2,5 +2,6 @@
 # Lists every CRD in bases/. Run `task manifests` after adding a resource.
 resources:
 - bases/example.miloapis.com_resources.yaml
+- bases/objectstorage.datumapis.com_buckets.yaml
 - bases/objectstorage.datumapis.com_objectstorageclasses.yaml
 - bases/objectstorage.datumapis.com_objectstores.yaml

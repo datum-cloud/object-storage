@@ -31,6 +31,19 @@ func DefaultClassForObjectStore(classes []objectstoragev1alpha1.ObjectStorageCla
 	)}
 }
 
+// ValidateObjectStoreDelete validates deleting an ObjectStore, which erases the
+// project's data. inUse says that the project still has buckets and isn't being
+// deleted itself.
+func ValidateObjectStoreDelete(inUse bool) field.ErrorList {
+	if !inUse {
+		return nil
+	}
+	return field.ErrorList{field.Forbidden(
+		field.NewPath("metadata", "name"),
+		"the project's storage can't be deleted while the project has buckets; delete the buckets first",
+	)}
+}
+
 // ValidateObjectStoreCreate validates a new ObjectStore against the class it
 // names. A nil class means that it doesn't exist.
 func ValidateObjectStoreCreate(store *objectstoragev1alpha1.ObjectStore, class *objectstoragev1alpha1.ObjectStorageClass) field.ErrorList {

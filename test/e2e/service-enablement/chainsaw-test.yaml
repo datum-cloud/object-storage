@@ -12,6 +12,8 @@ spec:
       recovers by itself when there is one.
     - The ObjectStore gets the default class, and setup completes before the
       provider reports.
+    - The service can't be turned off while there is a bucket, and its
+      ServiceConsumer can't be deleted.
     - Turning the service off deletes the ObjectStore, and finishes only when
       the provider lets go.
 
@@ -73,6 +75,34 @@ spec:
             file: assertions/entitlement-installed.yaml
         - assert:
             file: assertions/store-pending.yaml
+
+    - name: refuse-to-turn-off-with-a-bucket
+      description: |
+        Deleting the entitlement or the ServiceConsumer is refused, and nothing
+        is being deleted. The next steps show that both work once the bucket is
+        gone.
+      try:
+        - create:
+            file: resources/bucket.yaml
+        - script:
+            content: kubectl delete serviceentitlement objectstorage-datumapis-com --wait=false
+            check:
+              ($error != null): true
+              (contains($stderr, 'be turned off while the project has buckets. Delete the buckets first.')): true
+        - assert:
+            file: assertions/nothing-deleting.yaml
+        - script:
+            content: |
+              name="$(kubectl get serviceconsumers \
+                -o jsonpath='{.items[?(@.spec.serviceRef.name=="objectstorage-datumapis-com")].metadata.name}')"
+              kubectl delete serviceconsumer "$name" --wait=false
+            check:
+              ($error != null): true
+              (contains($stderr, 'be deleted while the project has buckets. Delete the buckets first.')): true
+        - assert:
+            file: assertions/nothing-deleting.yaml
+        - script:
+            content: kubectl delete bucket e2e-enablement-bucket --namespace default --timeout=30s
 
     - name: turn-off-while-the-provider-holds
       description: The ObjectStore is being deleted, and the entitlement waits for the provider.

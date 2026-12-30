@@ -7,7 +7,7 @@ Datum Cloud object storage service. Built from [controller-template](https://git
 - **CRD-based**: kubebuilder v4 CRDs under `objectstorage.datumapis.com/v1alpha1`, served by Milo's API server.
 - **One controller manager**: `cmd/object-storage` runs the `operator` subcommand (controller-runtime). Reconcilers and admission webhooks are registered in `cmd/object-storage/cmd/operator.go`.
 - **Milo control plane aware**: the `kubeconfigPath` operator config field points the manager at Milo's API server; empty means in-cluster config.
-- **Platform and project resources**: `ObjectStorageClass` lives in the platform control plane, and `ObjectStore` in each project's. See [Project resources](#project-resources).
+- **Platform and project resources**: `ObjectStorageClass` lives in the platform control plane, and `ObjectStore` and `Bucket` in each project's. See [Project resources](#project-resources).
 
 ## Repo layout
 
@@ -46,6 +46,8 @@ Follow the service-catalog layout. Webhooks live in `internal/webhook/<group>/v1
 
 When a rule compares with other objects, list them with the manager's `GetAPIReader()`, because the cache can be stale right after a change. If the list fails, return an internal error so the write is refused. On update, run the check only when the field it covers changes, so unrelated edits aren't blocked.
 
+`serviceentitlement.yaml` and `serviceconsumer.yaml` in `config/base/webhook` are written by hand, because our controller-gen can't generate `matchConditions`. Their webhooks refuse to turn off Object Storage, or to delete the service catalog's record of a project, while that project has buckets. Keep the filters: without them, an outage of our webhook would keep every service from being turned off. Their lists of names must match `objectStorageServiceRefs` in `internal/webhook/services/v1alpha1`.
+
 ## Project resources
 
 `ObjectStore` is the reference for a resource that lives in project control planes. The operator's `discovery.mode` says where those are:
@@ -56,7 +58,9 @@ When a rule compares with other objects, list them with the manager's `GetAPIRea
 Rules that follow from this:
 
 - **Controllers** use the multi-cluster builder (`mcbuilder.ControllerManagedBy`) with the manager from `projects.NewManager`, and get the project's client with `GetCluster(ctx, req.ClusterName)`. Add the type to `PrestartInformers` in `internal/projects/manager.go`. Don't use the plain manager's client, which reads the platform.
-- **Webhooks must not depend on a connection to a project.** Only the leader connects, and a new project's first request can arrive before that. `ObjectStore`'s webhooks read only classes, through `GetAPIReader()`.
+- **Webhooks must not depend on a connection to a project.** Only the leader connects, and a new project's first request can arrive before that. `ObjectStore`'s webhooks read classes through `GetAPIReader()`, and buckets with `projects.BucketUsage`, which makes its own live request.
+- **A webhook that needs to know the project** gets it from the request's user, where Milo adds it to `extra`. `projects.BucketUsage` is the reference. An object about another project, such as `ServiceConsumer`, names it in its spec. Whether the project is being deleted comes only from the platform's `Project`, because users can change what's inside the project. Treat anything it can't read as an error, and refuse.
+- **Never block deleting the project.** Milo's deletes pass through our webhooks, so a check that refuses a delete must allow it when the `Project` is being deleted.
 - **There is no list across projects.** `projects.ClassUsage` reads each project live, and treats one it can't read as an error, not as empty.
 - Mark the type with `parent-contexts=Project`.
 - Test Milo mode as in `internal/projects/milo_test.go`, with a separate API server for the platform and for each project.
@@ -66,8 +70,8 @@ Rules that follow from this:
 `config/components/service-catalog` makes the service catalog create an `ObjectStore` in each project that turns on Object Storage. **Edits to it can delete every project's data**, for example changing `phase` or `enablementPolicy.mode`, or renaming the `object-store` resource. Read "What deletes object stores" in `docs/object-stores.md` first.
 
 - `test/servicecatalog` fails on these edits. Don't change it to make CI pass, unless the user is retiring the service on purpose.
-- Keep the `kustomize.toolkit.fluxcd.io/prune: disabled` annotation on both objects and on the `ObjectStore` CRD.
-- The versions in `hack/service-catalog/kustomization.yaml` must change together. See [External versions](#external-versions).
+- Keep the `kustomize.toolkit.fluxcd.io/prune: disabled` annotation on both objects and on the `ObjectStore` and `Bucket` CRDs.
+- The versions in `hack/service-catalog/kustomization.yaml`, and `go.miloapis.com/service-catalog` in `go.mod`, must change together. See [External versions](#external-versions).
 
 ## Activity policies
 
@@ -94,7 +98,7 @@ This ignores the generation of `ProviderReady`, which is right only while nothin
 
 A resource whose deletion the provider holds with a finalizer is `Ready` `False` with reason `Deleting` until it's gone, whatever `ProviderReady` says.
 
-Copy the provider's message only on resources customers can't read. Export condition types and reasons as constants from the API package.
+Copy the provider's message only on resources customers can't read. `Bucket` is the reference for one they can: `bucketReady` doesn't use `readyFromProvider`. It writes every message itself, turns reasons it doesn't know into `Failed`, and reports `Updating` while `ProviderReady` is for another generation. Export condition types and reasons as constants from the API package.
 
 Write status with `Status().Update(ctx, obj, client.FieldOwner(<manager>))` on the object you just read:
 
@@ -140,7 +144,7 @@ Renovate must be able to update every external version we pin. It uses Datum's s
 
 Two groups are never merged by Renovate:
 
-- **Service catalog for e2e:** the service catalog must be the version production runs, and billing the version in that release's `go.mod`. A newer billing release alone is not a reason to update.
+- **Service catalog for e2e:** the service catalog must be the version production runs, both in `hack/service-catalog` and as `go.miloapis.com/service-catalog` in `go.mod`, and billing the version in that release's `go.mod`. A newer billing release alone is not a reason to update.
 - **Code generators:** run `task generate && task manifests` on the branch and commit the changes.
 
 ## Metrics and logs

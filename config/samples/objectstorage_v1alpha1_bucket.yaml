@@ -1,0 +1,20 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: Bucket
+metadata:
+  # Other Datum resources and the Portal use this name.
+  name: audit-exports
+  namespace: default
+spec:
+  # A unique suffix is added to it. Use bucketName instead for an exact name.
+  bucketNamePrefix: audit-exports-
+  region: us-east-1
+  versioning: Enabled
+  # Can only be turned on when the bucket is created, and needs versioning.
+  objectLock:
+    enabled: true
+    defaultRetention:
+      mode: Governance
+      years: 7
+  tags:
+    team: data
+    env: prod

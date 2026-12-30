@@ -1,0 +1,8 @@
+apiVersion: objectstorage.datumapis.com/v1alpha1
+kind: Bucket
+metadata:
+  name: e2e-bucket
+  namespace: default
+spec:
+  bucketName: e2e-bucket-logs
+  region: us-east-1

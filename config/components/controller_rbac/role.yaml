@@ -48,6 +48,7 @@ rules:
 - apiGroups:
   - objectstorage.datumapis.com
   resources:
+  - buckets
   - objectstorageclasses
   - objectstores
   verbs:
@@ -57,6 +58,7 @@ rules:
 - apiGroups:
   - objectstorage.datumapis.com
   resources:
+  - buckets/status
   - objectstorageclasses/status
   - objectstores/status
   verbs:

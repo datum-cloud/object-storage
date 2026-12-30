@@ -12,6 +12,7 @@ spec:
     - Applying the original request again is safe after a default switch.
     - Only one ObjectStore can exist.
     - Ready follows ProviderReady, and is False during the deletion.
+    - The ObjectStore can't be deleted while there is a bucket.
     - A class can't be deleted until the ObjectStore that uses it is gone.
 
     No provider controller runs here, so scripts write ProviderReady and the
@@ -87,6 +88,23 @@ spec:
             content: ./scripts/report-provider-ready.sh True Ready
         - assert:
             file: assertions/store-ready.yaml
+
+    - name: keep-the-store-while-there-is-a-bucket
+      description: |
+        Deleting the ObjectStore is refused, and changes nothing. The next step
+        shows that it works once the bucket is gone.
+      try:
+        - create:
+            file: resources/bucket.yaml
+        - script:
+            content: kubectl delete objectstore default --wait=false
+            check:
+              ($error != null): true
+              (contains($stderr, 'be deleted while the project has buckets; delete the buckets first')): true
+        - assert:
+            file: assertions/store-ready.yaml
+        - script:
+            content: kubectl delete bucket e2e-store-bucket --namespace default --timeout=30s
 
     - name: keep-the-class-while-deleting
       description: While the provider holds the deletion, Ready is False and the class can't be deleted.

@@ -109,6 +109,7 @@ webhooks:
     - v1alpha1
     operations:
     - CREATE
+    - DELETE
     resources:
     - objectstores
   sideEffects: None

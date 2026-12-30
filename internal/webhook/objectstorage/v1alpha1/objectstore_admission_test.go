@@ -57,7 +57,7 @@ func TestObjectStoreAdmission(t *testing.T) {
 	})
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(SetupObjectStorageClassWebhookWithManager(mgr, classUsage{})).To(Succeed())
-	g.Expect(SetupObjectStoreWebhookWithManager(mgr)).To(Succeed())
+	g.Expect(SetupObjectStoreWebhookWithManager(mgr, bucketUsage{})).To(Succeed())
 
 	stopped := make(chan error, 1)
 	go func() { stopped <- mgr.Start(ctx) }()
